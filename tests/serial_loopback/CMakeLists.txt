@@ -12,7 +12,7 @@ add_executable(serial_loopback_test
     "${APP_ROOT}/RecordStore.h"
 )
 target_include_directories(serial_loopback_test PRIVATE "${APP_ROOT}")
-target_link_libraries(serial_loopback_test PRIVATE Qt6::Core Qt6::Gui Qt6::SerialPort)
+target_link_libraries(serial_loopback_test PRIVATE Qt6::Core Qt6::Gui Qt6::Quick Qt6::SerialPort)
 
 add_executable(serial_qml_workflow_test
     ../serial_qml_workflow_test.cpp
@@ -25,5 +25,5 @@ target_link_libraries(serial_qml_workflow_test PRIVATE Qt6::Core Qt6::Gui Qt6::Q
 enable_testing()
 add_executable(serial_packet_test ../serial_packet_test.cpp "${APP_ROOT}/SerialManager.cpp" "${APP_ROOT}/SerialManager.h")
 target_include_directories(serial_packet_test PRIVATE "${APP_ROOT}")
-target_link_libraries(serial_packet_test PRIVATE Qt6::Core Qt6::Gui Qt6::SerialPort Qt6::Test)
+target_link_libraries(serial_packet_test PRIVATE Qt6::Core Qt6::Gui Qt6::Quick Qt6::SerialPort Qt6::Test)
 add_test(NAME serial_packet_test COMMAND serial_packet_test)

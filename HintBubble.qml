@@ -8,7 +8,7 @@ ToolTip {
     timeout: 5000
     padding: 9
     margins: 8
-    y: parent ? -height - 7 : 0
+    y: (parent ? -height - 7 : 0) + bubbleGlass.slideOffset
     x: parent ? (parent.width - width) / 2 : 0
     contentItem: Text {
         text: bubble.text
@@ -18,11 +18,16 @@ ToolTip {
         wrapMode: Text.Wrap
     }
     width: Math.min(338, Math.max(40, implicitWidth))
-    background: Rectangle {
-        radius: 9
-        color: bubble.theme.raised
-        border.color: bubble.theme.line
+    transformOrigin: Item.Bottom
+    background: GlassPopupSurface {
+        id: bubbleGlass
+        popup: bubble
+        backdrop: bubble.theme.popupBackdrop
+        tint: bubble.theme.raised
+        dark: bubble.theme.dark
+        radius: 12
+        slideDistance: 8
     }
-    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 110 } }
-    exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 80 } }
+    enter: bubble.theme.popupMotion ? bubbleGlass.enterMotion : null
+    exit: bubble.theme.popupMotion ? bubbleGlass.exitMotion : null
 }

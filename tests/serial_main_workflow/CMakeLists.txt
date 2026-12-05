@@ -7,7 +7,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Qml SerialPort QuickDialogs2
 qt_standard_project_setup()
 set(PROJECT_ROOT "${CMAKE_CURRENT_LIST_DIR}/../..")
 set(APP_QML
-    Main.qml HintBubble.qml CompareWorkspace.qml AppTheme.qml ActionButton.qml CommandCard.qml CommandReorderController.qml
+    Main.qml GlassPopupSurface.qml GlassPopupMotion.qml HintBubble.qml CompareWorkspace.qml AppTheme.qml ActionButton.qml CommandCard.qml CommandReorderController.qml
     TerminalMessageText.qml PopupInputGuard.qml IntervalField.qml PanelDivider.qml SidebarResizeController.qml
     WindowDragArea.qml WindowStateController.qml SlimScrollBar.qml FocusDismissLayer.qml SendController.qml SegmentedControl.qml
     AccentColorPicker.qml LiquidGlassSelection.qml LiquidGlassToolbar.qml GlassComboBox.qml SerialLogo.qml
@@ -31,7 +31,7 @@ qt_add_qml_module(serial_main_workflow_test
 qt_add_shaders(serial_main_workflow_test "liquid_glass_shaders"
     PREFIX "/shaders"
     BASE "${PROJECT_ROOT}/shaders"
-    FILES "${PROJECT_ROOT}/shaders/liquidglass.frag"
+    FILES "${PROJECT_ROOT}/shaders/liquidglass.frag" "${PROJECT_ROOT}/shaders/glassblur.frag"
 )
 target_include_directories(serial_main_workflow_test PRIVATE "${PROJECT_ROOT}")
 target_link_libraries(serial_main_workflow_test PRIVATE

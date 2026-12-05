@@ -7,6 +7,7 @@ ComboBox {
     id: control
 
     property bool dark: true
+    property bool popupMotion: true
     property real uiFontScale: 1
     property bool portDetails: false
     property Item backdropItem: null
@@ -88,7 +89,12 @@ ComboBox {
                 wrapMode: Text.Wrap
             }
         }
-        background: Item { }
+        background: Rectangle {
+            radius: 9
+            color: option.down || option.hovered || option.highlighted
+                   ? Qt.rgba(control.textColor.r, control.textColor.g, control.textColor.b, control.dark ? 0.09 : 0.06)
+                   : "transparent"
+        }
         Text {
             anchors.right: parent.right
             anchors.rightMargin: 10
@@ -103,76 +109,38 @@ ComboBox {
 
     popup: Popup {
         id: menu
-        y: control.height + 6
+        x: comboGlass.offsetX
+        y: control.height + 6 + comboGlass.offsetY + comboGlass.slideOffset
         width: Math.max(control.width, 120)
         implicitHeight: Math.min(optionsView.contentHeight + topPadding + bottomPadding, 280)
         padding: 6
-        topMargin: 6
-        bottomMargin: 6
-        onAboutToShow: glass.animationsEnabled = false
-        onOpened: {
+        margins: 6
+        transformOrigin: Item.Top
+        enter: control.popupMotion ? comboGlass.enterMotion : null
+        exit: control.popupMotion ? comboGlass.exitMotion : null
+        onAboutToShow: Qt.callLater(function() {
+            if (!menu.visible) return
             optionsView.forceLayout()
             optionsView.positionViewAtIndex(control.currentIndex, ListView.Contain)
-            Qt.callLater(function() { glass.animationsEnabled = true })
-        }
-        onClosed: glass.animationsEnabled = false
+        })
 
-        background: LiquidGlassSelection {
-            id: menuMaterial
-            edgeStrength: 0.45
-            saturation: 1.35
-            brightness: 1.04
-            dispersion: 0.6
-            sourceItem: control.backdropItem
-            sourceRect: {
-                if (!menu.visible || !control.backdropItem)
-                    return Qt.rect(0, 0, width, height)
-                var origin = menu.contentItem.mapToItem(control.backdropItem,
-                                                        -menu.leftPadding, -menu.topPadding)
-                return Qt.rect(origin.x, origin.y, width, height)
-            }
-            fixedRect: Qt.rect(0, 0, width, height)
-            baseColor: control.surfaceColor
-            materialMix: control.dark ? 0.68 : 0.76
-            blurRadius: 14
-            bevelWidth: 7
-            glassDepth: 10
-            cornerRadius: 12
+        background: GlassPopupSurface {
+            id: comboGlass
+            popup: menu
+            backdrop: control.backdropItem
+            tint: control.surfaceColor
             dark: control.dark
-            animationsEnabled: false
+            dragHeight: height
         }
-        contentItem: Item {
-            implicitHeight: optionsView.contentHeight
-
-            ListView {
-                id: optionsView
-                z: 1
-                anchors.fill: parent
-                clip: true
-                model: menu.visible ? control.delegateModel : null
-                currentIndex: control.highlightedIndex
-                highlight: null
-                cacheBuffer: 400
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollIndicator.vertical: ScrollIndicator { }
-            }
-
-            LiquidGlassSelection {
-                id: glass
-                anchors.fill: parent
-                clip: true
-                sourceItem: menuMaterial
-                sourceRect: Qt.rect(menu.leftPadding, menu.topPadding, width, height)
-                contentOffsetY: optionsView.contentY
-                selectedIndex: optionsView.currentIndex
-                selectedItem: optionsView.currentItem
-                horizontalInset: 2
-                verticalInset: 1
-                moveDuration: 220
-                baseColor: control.dark ? Qt.lighter(control.surfaceColor, 1.08) : control.surfaceColor
-                materialMix: 0.10
-                dark: control.dark
-            }
+        contentItem: ListView {
+            id: optionsView
+            clip: true
+            model: menu.visible ? control.delegateModel : null
+            currentIndex: control.highlightedIndex
+            highlight: null
+            cacheBuffer: 400
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollIndicator.vertical: ScrollIndicator { }
         }
     }
 }

@@ -110,6 +110,7 @@ Window {
     function appendTerminalRow(ascii, hex, sent, hexMode, timestampMs, encoding) {
         pendingTerminalRows.push({
             contentAscii: ascii, contentHex: hex, isHexMode: hexMode,
+            byteCount: Math.floor((hex.length + 1) / 3),
             isSent: sent, encoding: encoding,
             timestamp: Qt.formatDateTime(new Date(timestampMs > 0 ? timestampMs : Date.now()), "hh:mm:ss.zzz")
         })
@@ -144,6 +145,9 @@ Window {
 
     AppTheme {
         id: appTheme
+        popupBackdrop: rootRect
+        popupMotion: settingsStore.uiPreference("popupMotion", true)
+        onPopupMotionChanged: settingsStore.setUiPreference("popupMotion", popupMotion)
         uiFontScale: window.interfaceTextSize / 14
         mode: window.themeMode
         style: settingsStore.colorStyle
@@ -153,6 +157,8 @@ Window {
     }
     AppTheme {
         id: commandTheme
+        popupBackdrop: rootRect
+        popupMotion: appTheme.popupMotion
         uiFontScale: appTheme.uiFontScale * 15 / 14
         mode: appTheme.mode
         style: appTheme.style
@@ -215,15 +221,16 @@ Window {
 
     // 阈值包含控件实际宽度、左右内边距和行间距，避免窄窗口把控件裁成半截。
     readonly property real toolbarSizeFactor: Math.max(1, appTheme.uiFontScale)
-    readonly property bool showChecksumControl: sendCard.width >= 550 * toolbarSizeFactor
-    readonly property bool showAutoControl: sendCard.width >= 450 * toolbarSizeFactor || autoSending
-    readonly property bool showTimeControl: sendCard.width >= (autoSending ? 449 : 385) * toolbarSizeFactor
+    readonly property bool showChecksumControl: sendCard.width >= 588 * toolbarSizeFactor
+    readonly property bool showAutoControl: sendCard.width >= 488 * toolbarSizeFactor || autoSending
+    readonly property bool showTimeControl: sendCard.width >= (autoSending ? 487 : 423) * toolbarSizeFactor
     readonly property bool showTxModeControl: sendCard.width >= (autoSending ? 374 : 310) * toolbarSizeFactor
     readonly property bool showRxModeControl: sendCard.width >= (autoSending ? 264 : 200) * toolbarSizeFactor
     property bool globalRxHex: settingsStore.uiPreference("rxHex", true)
     onGlobalRxHexChanged: if (layoutReady) settingsStore.setUiPreference("rxHex", globalRxHex)
     property alias globalTxHex: inputSender.hexMode
     onGlobalTxHexChanged: if (layoutReady) settingsStore.setUiPreference("txHex", globalTxHex)
+    readonly property int savedTxMode: settingsStore.uiPreference("txMode", settingsStore.uiPreference("txHex", true) ? 1 : 0)
     property bool globalTimestamp: settingsStore.uiPreference("timestamp", true)
     onGlobalTimestampChanged: if (layoutReady) settingsStore.setUiPreference("timestamp", globalTimestamp)
     property int currentPageIndex: settingsStore.uiPreference("page", 0)
@@ -231,7 +238,8 @@ Window {
     property bool autoScroll: settingsStore.uiPreference("autoScroll", true)
     onAutoScrollChanged: if (layoutReady) settingsStore.setUiPreference("autoScroll", autoScroll)
     readonly property string checksumValue: checksumCombo.currentIndex > 0 && !inputSender.previewPending
-        ? ChecksumHelper.hexChecksumPreview(sendInput.text, globalTxHex, checksumCombo.currentIndex, settingsStore.dataEncoding)
+        ? (inputSender.joinMode ? inputSender.inputPreview.checksum
+           : ChecksumHelper.hexChecksumPreview(sendInput.text, globalTxHex, checksumCombo.currentIndex, settingsStore.dataEncoding))
         : ""
 
     function exportTimestamp() {
@@ -286,11 +294,12 @@ Window {
     SendController {
         id: inputSender
         backend: serialManager
-        hexMode: settingsStore.uiPreference("txHex", true)
+        hexMode: window.savedTxMode === 1
+        joinMode: window.savedTxMode === 2
+        onModeChanged: if (window.layoutReady) settingsStore.setUiPreference("txMode", mode)
         interval: settingsStore.uiPreference("sendInterval", 500)
         inputText: sendInput.text
         checksumType: checksumCombo.currentIndex
-        onInputConverted: (hex) => sendInput.text = hex
     }
 
     Timer {
@@ -489,7 +498,8 @@ Window {
 
     component ConfigComboBox: GlassComboBox {
         uiFontScale: appTheme.uiFontScale
-        backdropItem: sidePanelCard
+        backdropItem: rootRect
+        popupMotion: appTheme.popupMotion
         dark: window.isDark
         textColor: window.whiteText
         secondaryTextColor: window.clText
@@ -2114,6 +2124,7 @@ Window {
                                  color: "transparent"
                                 ListView {
                                     id: terminalView
+                                    objectName: "terminalMessageList"
                                      anchors.fill: parent
                                      anchors.rightMargin: 12
                                      anchors.topMargin: 4
@@ -2161,6 +2172,12 @@ Window {
                                                  color: clText }
                                                 MouseArea { anchors.fill: parent
                                                  onClicked: { model.isHexMode = !model.isHexMode } }
+                                            }
+                                            Text {
+                                                objectName: "terminalMessageByteCount"
+                                                text: model.byteCount + " B"
+                                                font.pixelSize: appTheme.uiPixels(9)
+                                                color: appTheme.secondary
                                             }
                                             Item { Layout.fillWidth: true }
                                         }
@@ -2298,7 +2315,7 @@ Window {
 
                                 Item {
                                     id: txModeControl
-                                    Layout.preferredWidth: showTxModeControl ? 112 * toolbarSizeFactor : 0
+                                    Layout.preferredWidth: showTxModeControl ? 150 * toolbarSizeFactor : 0
                                     Layout.minimumWidth: 0
                                     Layout.preferredHeight: 30
                                     opacity: showTxModeControl ? 1 : 0
@@ -2311,11 +2328,18 @@ Window {
                                         spacing: 6
                                         Text { text: "发送"; color: appTheme.muted; font.pixelSize: appTheme.uiPixels(10) }
                                         ModeSwitch {
+                                            objectName: "sendModeControl"
                                             Layout.fillWidth: true
                                             Layout.preferredHeight: 28
-                                            model: ["TXT", "HEX"]
-                                            currentIndex: globalTxHex ? 1 : 0
-                                            onActivated: (index) => globalTxHex = index === 1
+                                            model: ["TXT", "HEX", "JOIN"]
+                                            currentIndex: inputSender.mode
+                                            onActivated: (index) => inputSender.setMode(index)
+                                            HoverHandler { id: sendModeHover }
+                                            HintBubble {
+                                                theme: appTheme
+                                                visible: inputSender.joinMode && sendModeHover.hovered
+                                                text: "JOIN 执行简单 C++ 语句并发送 cout 输出。支持定宽整数、变量、if、for、while 和常用流格式。"
+                                            }
                                         }
                                     }
                                 }
@@ -2367,11 +2391,11 @@ Window {
                                     Layout.minimumWidth: 0
                                     Layout.leftMargin: text.length > 0 && showAutoControl ? 8 : 0
                                     Layout.alignment: Qt.AlignVCenter
-                                    text: inputSender.notice || inputSender.hexInputError
+                                    text: inputSender.notice || inputSender.inputError
                                           || (inputSender.needsConversion ? inputSender.conversionNotice
-                                              : (!globalTxHex && settingsStore.lineEndingMode > 0
+                                              : (inputSender.mode === 0 && settingsStore.lineEndingMode > 0
                                                   ? "TXT 行尾：" + window.lineEndings[settingsStore.lineEndingMode] : ""))
-                                    color: inputSender.notice || inputSender.hexInputError || inputSender.needsConversion
+                                    color: inputSender.notice || inputSender.inputError || inputSender.needsConversion
                                            ? appTheme.warning : clText
                                     font.pixelSize: appTheme.uiPixels(11)
                                     wrapMode: Text.WrapAnywhere
@@ -2393,7 +2417,6 @@ Window {
                                     Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                                     ConfigComboBox {
                                         id: checksumCombo
-                                        backdropItem: sendCard
                                         anchors.fill: parent
                                         model: ["无校验", "异或 BCC", "Sum8", "CRC16"]
                                         currentIndex: settingsStore.uiPreference("checksum", 0)
@@ -2422,6 +2445,7 @@ Window {
                                             id: sendInput
                                             readonly property bool countsBytes: true
                                             readonly property bool countsHexBytes: window.globalTxHex
+                                            readonly property color literalColor: appTheme.primary
                                             readonly property bool spacedHexBytes: false
                                             readonly property string byteEncoding: settingsStore.dataEncoding
                                             objectName: "sendMessageInput"
@@ -2436,10 +2460,17 @@ Window {
                                             selectedTextColor: appTheme.primaryText
                                             verticalAlignment: TextEdit.AlignTop
                                             Keys.priority: Keys.BeforeItem
-                                            placeholderText: globalTxHex ? 'HEX 字节或带双引号的文字，例如 01 "AT" 0D' : "键入内容并发送..."
+                                            placeholderText: inputSender.joinMode ? 'uint16_t id = 255;\nstd::cout << "ID=" << std::hex << id << std::endl;'
+                                                : globalTxHex ? 'HEX 字节或带双引号的文字，例如 01 "AT" 0D' : "键入内容并发送..."
                                             placeholderTextColor: grayPlaceholder
                                             background: null
                                             wrapMode: TextArea.Wrap
+                                            function refreshLiteralHighlight() {
+                                                serialManager.setQuotedTextHighlight(textDocument, countsHexBytes, literalColor)
+                                            }
+                                            Component.onCompleted: refreshLiteralHighlight()
+                                            onCountsHexBytesChanged: refreshLiteralHighlight()
+                                            onLiteralColorChanged: refreshLiteralHighlight()
                                             Keys.onUpPressed: function(event) {
                                                 if (sendInput.cursorPosition === 0 || sendInput.text === "") {
                                                     navigateHistory("up")
@@ -2727,16 +2758,24 @@ Window {
             id: commandDiscardDialog
             property bool closingWindow: false
             parent: Overlay.overlay
-            anchors.centerIn: parent
+            x: (parent.width - width) / 2 + discardGlass.offsetX
+            y: (parent.height - height) / 2 + discardGlass.offsetY + discardGlass.slideOffset
+            margins: 8
             width: Math.min(360, window.width - 40)
             padding: 18
             modal: true
             focus: true
             closePolicy: Popup.CloseOnEscape
-            background: Rectangle {
-                color: appTheme.raised
-                radius: 14
-                border.color: appTheme.line
+            enter: appTheme.popupMotion ? discardGlass.enterMotion : null
+            exit: appTheme.popupMotion ? discardGlass.exitMotion : null
+            background: GlassPopupSurface {
+                id: discardGlass
+                popup: commandDiscardDialog
+                backdrop: rootRect
+                tint: appTheme.raised
+                dark: appTheme.dark
+                dragHeight: commandDiscardDialog.topPadding + appTheme.uiPixels(18)
+                slideDistance: 14
             }
             contentItem: ColumnLayout {
                 spacing: 14
@@ -2869,7 +2908,7 @@ Window {
 
                 Text {
                     text: "行尾 " + window.lineEndings[settingsStore.lineEndingMode]
-                          + (window.globalTxHex && settingsStore.lineEndingMode ? "（仅 TXT）" : "")
+                          + (inputSender.mode !== 0 && settingsStore.lineEndingMode ? "（仅 TXT）" : "")
                           + "  ·  " + settingsStore.dataEncoding
                     color: clText
                     font.pixelSize: appTheme.uiPixels(10)
@@ -2996,18 +3035,26 @@ Window {
         id: themePopup
         objectName: "themeAppearancePopup"
         parent: window.contentItem
-        x: Math.max(8, window.width - width - 145)
-        y: rootRect.y + titleBar.height + 2
+        readonly property real anchorY: rootRect.y + titleBar.height + 2
+        x: Math.max(8, window.width - width - 145) + themeGlass.offsetX
+        y: anchorY + themeGlass.offsetY + themeGlass.slideOffset
         width: 312
-        implicitHeight: Math.min(themeColumn.implicitHeight + 24, window.height - y - 12)
+        implicitHeight: Math.min(themeColumn.implicitHeight + 24, window.height - anchorY - 12)
+        margins: 8
         padding: 12
         modal: false
         focus: true
         closePolicy: Popup.CloseOnEscape
-        background: Rectangle {
-            color: appTheme.raised
-            radius: 14
-            border.color: appTheme.line
+        transformOrigin: Item.TopRight
+        enter: appTheme.popupMotion ? themeGlass.enterMotion : null
+        exit: appTheme.popupMotion ? themeGlass.exitMotion : null
+        background: GlassPopupSurface {
+            id: themeGlass
+            popup: themePopup
+            backdrop: rootRect
+            tint: appTheme.raised
+            dark: appTheme.dark
+            dragHeight: themePopup.topPadding + appTheme.uiPixels(18)
         }
         contentItem: Flickable {
             contentHeight: themeColumn.implicitHeight
@@ -3025,6 +3072,23 @@ Window {
                     model: ["深色", "浅色", "系统"]
                     currentIndex: settingsStore.appearanceMode
                     onActivated: (index) => settingsStore.appearanceMode = index
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        Layout.fillWidth: true
+                        text: "弹窗滑入滑出"
+                        color: appTheme.secondary
+                        font.pixelSize: appTheme.uiPixels(11)
+                    }
+                    ModeSwitch {
+                        objectName: "popupMotionSwitch"
+                        Layout.preferredWidth: appTheme.uiPixels(88)
+                        Layout.preferredHeight: appTheme.uiPixels(28)
+                        model: ["关", "开"]
+                        currentIndex: appTheme.popupMotion ? 1 : 0
+                        onActivated: (index) => appTheme.popupMotion = index === 1
+                    }
                 }
                 Text { text: "配色风格"; color: appTheme.secondary; font.pixelSize: appTheme.uiPixels(11) }
                 ModeSwitch {

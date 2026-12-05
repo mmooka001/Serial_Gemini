@@ -8,8 +8,10 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QQuickTextDocument>
+#include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <QTextLayout>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QSerialPort>
@@ -67,6 +69,7 @@ public:
     }
 
     int run() {
+        settings.setUiPreference(QStringLiteral("popupMotion"), true);
         qmlRegisterUncreatableType<ChecksumHelper>("com.gemini.serial", 1, 0, "Checksum", "Enum only");
         engine.loadFromModule(QStringLiteral("MySerial_Gemini"), QStringLiteral("Main"));
         pump(250);
@@ -82,7 +85,7 @@ public:
         if (!window || !button || !popup) return failures();
 
         const bool invoked = QMetaObject::invokeMethod(buttonObject, "clicked", Qt::DirectConnection);
-        pump(150);
+        QTest::qWaitFor([this] { return popup->property("opened").toBool(); }, 500);
         const Geometry first = geometry();
         check(QStringLiteral("direct clicked signal opens theme appearance popup"),
               invoked && popup->property("visible").toBool() && popup->property("opened").toBool(),
@@ -96,13 +99,13 @@ public:
         const QPoint clickPos = button->mapToItem(window->contentItem(),
             QPointF(button->width() / 2.0, button->height() / 2.0)).toPoint();
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, clickPos);
-        pump(150);
+        QTest::qWaitFor([this] { return !popup->property("visible").toBool(); }, 500);
         check(QStringLiteral("first real mouse click on theme button closes open popup"),
               !popup->property("visible").toBool() && !popup->property("opened").toBool(),
               QStringLiteral("button center=(%1,%2); %3").arg(clickPos.x()).arg(clickPos.y()).arg(stateDetail(geometry())));
 
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, clickPos);
-        pump(150);
+        QTest::qWaitFor([this] { return popup->property("opened").toBool(); }, 500);
         const Geometry reopened = geometry();
         check(QStringLiteral("second real mouse click on theme button reopens popup"),
               popup->property("visible").toBool() && popup->property("opened").toBool(),
@@ -113,16 +116,27 @@ public:
                   && reopened.contentY + reopened.height <= window->contentItem()->height() + 2,
               stateDetail(reopened));
 
+        auto *motionSwitch = window->findChild<QQuickItem *>("popupMotionSwitch");
+        if (motionSwitch) {
+            const QPoint disableMotion = motionSwitch->mapToScene(
+                QPointF(motionSwitch->width() / 4, motionSwitch->height() / 2)).toPoint();
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, disableMotion);
+        }
+        check(QStringLiteral("appearance switch persists the disabled popup motion preference"),
+              motionSwitch && !settings.uiPreference(QStringLiteral("popupMotion"), true).toBool());
         const QPoint outsidePopup(window->width() / 5, window->height() / 2);
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, outsidePopup);
-        pump(150);
         check(QStringLiteral("real outside click closes the theme popup"),
               !popup->property("visible").toBool() && !popup->property("opened").toBool(),
               QStringLiteral("outside point=(%1,%2); %3")
                   .arg(outsidePopup.x()).arg(outsidePopup.y()).arg(stateDetail(geometry())));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, clickPos);
+        check(QStringLiteral("popup reaches the open state without an animation when disabled"),
+              popup->property("opened").toBool(), stateDetail(geometry()));
         check(QStringLiteral("theme popup test did not open a serial port"), !serial.isOpen());
 
         if (popup->property("opened").toBool()) QMetaObject::invokeMethod(popup, "close", Qt::DirectConnection);
+        QTest::qWaitFor([this] { return !popup->property("visible").toBool(); }, 500);
 
         // Exercise selection through the actual production Main.qml delegate hierarchy.
         // Keep the serial backend closed; emitting the production signal only feeds the QML model.
@@ -226,10 +240,48 @@ public:
             QTest::keyClick(window, Qt::Key_Return, Qt::ShiftModifier);
             check(QStringLiteral("Shift+Enter inserts a newline"),
                   inputObject->property("text").toString() == QStringLiteral("abc\n"));
+            const QString quotedHex = QStringLiteral("01 “AT” 0D");
+            window->setProperty("globalTxHex", true);
+            inputObject->setProperty("text", quotedHex);
+            pump(30);
+            auto *quickInput = inputObject->property("textDocument").value<QQuickTextDocument *>();
+            bool highlighted = false;
+            if (quickInput && quickInput->textDocument()->firstBlock().layout()) {
+                for (const auto &range : quickInput->textDocument()->firstBlock().layout()->formats()) {
+                    if (range.start == 3 && range.length == 4 &&
+                        range.format.foreground().color() == inputObject->property("literalColor").value<QColor>())
+                        highlighted = true;
+                }
+            }
+            check(QStringLiteral("quoted HEX segment is highlighted without rewriting the plain editor text"),
+                  highlighted && inputObject->property("text").toString() == quotedHex);
         }
         check(QStringLiteral("terminal clear resets record count and counters"),
               QMetaObject::invokeMethod(window, "clearTerminal") && records.recordCount() == 0
               && records.rxCount() == 0 && records.txCount() == 0);
+        const QByteArray longPayload(4096, 'A');
+        emit serial.dataReceived(QString::fromLatin1(longPayload),
+                                 QString::fromLatin1(longPayload.toHex(' ').toUpper()), true, true);
+        pump(220);
+        auto *terminal = window->findChild<QQuickItem *>("terminalMessageList");
+        QQuickItem *longRow = nullptr;
+        if (terminal)
+            QMetaObject::invokeMethod(terminal, "itemAtIndex", Qt::DirectConnection,
+                                      Q_RETURN_ARG(QQuickItem *, longRow), Q_ARG(int, 0));
+        auto *byteCount = longRow ? longRow->findChild<QQuickItem *>("terminalMessageByteCount") : nullptr;
+        auto *pagedEditor = longRow ? longRow->findChild<QQuickItem *>("terminalTextEditor") : nullptr;
+        auto *message = pagedEditor ? pagedEditor->parentItem() : nullptr;
+        if (message) {
+            message->setProperty("expanded", true);
+            message->setProperty("page", 1);
+        }
+        check(QStringLiteral("terminal byte badge shows the whole payload on later pages"),
+              message && message->property("pageCount").toInt() > 1
+              && message->property("page").toInt() == 1
+              && byteCount && byteCount->property("text").toString() == QStringLiteral("4096 B"),
+              QStringLiteral("terminal=%1 row=%2 pages=%3 label=%4")
+                  .arg(bool(terminal)).arg(bool(longRow)).arg(message ? message->property("pageCount").toInt() : 0)
+                  .arg(byteCount ? byteCount->property("text").toString() : QString()));
         auto *navigation = window->findChild<QQuickItem *>("toolNavigation");
         if (navigation) {
             const QPoint compareButton = navigation->mapToScene(

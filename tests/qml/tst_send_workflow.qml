@@ -29,11 +29,17 @@ TestCase {
         }
         function sendData(text, hex) { count++; lastPayload = text; lastHex = hex; checksum = 0 }
         function sendDataWithChecksum(text, hex, type) { sendData(text, hex); checksum = type }
+        function prepareConcatenatedInput(text, encoding, type) {
+            return {valid: text === 'cout << "A" << 1', error: "JOIN 输入有误", checksum: "72"}
+        }
+        function sendConcatenated(text, type) {
+            sendDataWithChecksum(text, false, type)
+            return true
+        }
     }
     App.SendController {
         id: sender
         backend: backend
-        onInputConverted: (hex) => inputText = hex
     }
     property int commandInterval: 500
     App.IntervalField {
@@ -54,6 +60,7 @@ TestCase {
     function cleanup() {
         sender.running = false
         sender.inputText = ""
+        sender.joinMode = false
         sender.hexMode = true
         sender.interval = 500
         sender.checksumType = 0
@@ -63,24 +70,37 @@ TestCase {
         backend.lastPayload = ""
         testCase.commandInterval = 500
     }
-    function test_asciiConvertsOnceWithoutChangingHexMode() {
+    function test_quotedTextKeepsTheSourceOnEverySend() {
         sender.inputText = '"AT+RST"'
         verify(sender.needsConversion)
         verify(sender.sendOnce())
-        compare(sender.inputText, "41 54 2B 52 53 54")
+        compare(sender.inputText, '"AT+RST"')
         compare(backend.lastPayload, sender.inputText)
         compare(backend.lastHex, true)
         compare(sender.hexMode, true)
-        compare(sender.notice, "引号内文本将转换为UTF-8的 HEX 编码发送")
+        compare(sender.conversionNotice, "引号内文字按 UTF-8 编码发送")
         verify(sender.sendOnce())
-        compare(backend.lastPayload, "41 54 2B 52 53 54")
+        compare(backend.lastPayload, '"AT+RST"')
+    }
+    function test_joinUsesItsOwnValidatedSendPath() {
+        sender.setMode(2)
+        compare(sender.mode, 2)
+        sender.inputText = "garbage"
+        verify(!sender.sendOnce())
+        compare(backend.count, 0)
+        sender.inputText = 'cout << "A" << 1'
+        sender.checksumType = 2
+        verify(sender.sendOnce())
+        compare(backend.lastPayload, sender.inputText)
+        compare(backend.checksum, 2)
+        compare(backend.lastHex, false)
     }
     function test_conversionHintTracksSelectedEncoding() {
         sender.inputText = '"AT+RST"'
         verify(sender.needsConversion)
         for (var encoding of ["UTF-8", "GBK", "GB2312", "ASCII", "ISO-8859-1"]) {
             backend.dataEncoding = encoding
-            compare(sender.conversionNotice, "引号内文本将转换为" + encoding + "的 HEX 编码发送")
+            compare(sender.conversionNotice, "引号内文字按 " + encoding + " 编码发送")
             verify(sender.sendPreset("AT+RST", false))
             compare(sender.notice, "TXT 指令已按" + encoding + "编码转换为 HEX 发送")
         }

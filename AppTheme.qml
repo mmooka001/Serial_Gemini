@@ -1,6 +1,8 @@
 import QtQuick
 
 QtObject {
+    property Item popupBackdrop: null
+    property bool popupMotion: true
     property real uiFontScale: 1
     function uiPixels(base: real): int {
         return Math.round(base * uiFontScale)

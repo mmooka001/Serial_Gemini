@@ -76,7 +76,8 @@ public:
 
     void run() {
         testSendOnce();
-        testHexConversionWriteback();
+        testQuotedHexInput();
+        testConcatenatedSend();
         testChecksums();
         testIndependentLoopsAndStop();
         testDisconnectReconnect();
@@ -166,22 +167,49 @@ private:
               QStringLiteral("received %1 bytes").arg(arrived ? expected.size() : rxB.size() - offset));
     }
 
-    void testHexConversionWriteback() {
+    void testQuotedHexInput() {
         const int offset = rxB.size();
-        flowA->setProperty("inputText", QStringLiteral("\"QML中文\""));
+        const QString input = QStringLiteral("\"QML中文\"");
+        flowA->setProperty("inputText", input);
         flowA->setProperty("hexMode", true);
         flowA->setProperty("checksumType", 0);
         const bool sent = invokeBool(controllerA, "sendOnce");
         const QByteArray expected = QString::fromUtf8("QML中文").toUtf8();
         const bool arrived = waitRx(rxB, offset, expected.size());
-        const QString expectedHex = QString::fromLatin1(expected.toHex(' ').toUpper());
-        const QString writtenBack = flowA->property("inputText").toString();
-        check(QStringLiteral("HEX-mode nonhex conversion writes inputText back from inputConverted"),
-              writtenBack == expectedHex,
-              QStringLiteral("inputText=%1 expected=%2").arg(writtenBack, expectedHex));
+        check(QStringLiteral("HEX send retains quoted source text"),
+              flowA->property("inputText").toString() == input);
         check(QStringLiteral("converted HEX payload reaches peer as intended text bytes"),
               sent && arrived && rxB.mid(offset, expected.size()) == expected,
               QStringLiteral("received %1 bytes").arg(arrived ? expected.size() : rxB.size() - offset));
+    }
+
+    void testConcatenatedSend() {
+        const QString input = QStringLiteral(R"(
+#include <stdint.h>
+uint16_t id = 250;
+for (int i = 0; i < 5; ++i) { ++id; }
+if (id == 255) {
+    std::cout << "ID=" << std::hex << std::uppercase << std::setfill('0') << std::setw(4)
+              << id << std::endl;
+})");
+        flowA->setProperty("hexMode", false);
+        flowA->setProperty("joinMode", true);
+        flowA->setProperty("inputText", input);
+        flowA->setProperty("checksumType", 2);
+        backendA.setLineEndingMode(3);
+        QByteArray expected = "ID=00FF\n";
+        quint8 checksum = 0;
+        for (unsigned char byte : expected) checksum += byte;
+        expected.append(char(checksum));
+        const auto offset = rxB.size();
+        const bool sent = invokeBool(controllerA, "sendOnce");
+        const bool arrived = waitRx(rxB, offset, expected.size());
+        waitFor([] { return false; }, 100);
+        check(QStringLiteral("JOIN executes C++ variables and loop, then sends formatted bytes and checksum"),
+              sent && arrived && rxB.mid(offset) == expected && flowA->property("inputText").toString() == input,
+              QStringLiteral("wire HEX=%1").arg(QString::fromLatin1(rxB.mid(offset).toHex(' '))));
+        backendA.setLineEndingMode(0);
+        flowA->setProperty("joinMode", false);
     }
 
     void testChecksums() {

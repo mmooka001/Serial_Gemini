@@ -55,7 +55,7 @@ Gemini Serial v$version - Windows x64
 完整解压后运行 GeminiSerial.exe，无需安装 Qt。
 请保留附带的 DLL、qml 和 platforms 等目录，不要只复制 EXE。
 
-长按左侧导航约 0.3 秒后可滑动切换；主题按钮可调整明暗及强调色。
+按住左侧导航可直接拖动，松手切换工具。主题按钮可调整明暗及强调色。
 指令保存在 GeminiSerial.exe 旁的 Commands 文件夹，导入 JSON 会复制到此目录。
 首次运行会复制旧版指令，原文件保留。升级时请一并保留 Commands 文件夹。
 界面偏好与串口配置仍保存在系统应用数据目录。

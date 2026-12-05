@@ -19,6 +19,8 @@ layout(std140, binding = 0) uniform buf {
     float glassDepth;
     float bevelWidth;
     float cornerRadius;
+    float cornerExponent;
+    float shadowStrength;
     float edgeStrength;
     float saturation;
     float brightness;
@@ -31,7 +33,10 @@ layout(binding = 1) uniform sampler2D source;
 float roundedBox(vec2 p, vec2 halfSize, float radius)
 {
     vec2 q = abs(p) - halfSize + radius;
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+    vec2 corner = max(q, 0.0);
+    float n = ubuf.cornerExponent;
+    float arc = n == 2.0 ? length(corner) : pow(pow(corner.x, n) + pow(corner.y, n), 1.0 / n);
+    return arc + min(max(q.x, q.y), 0.0) - radius;
 }
 
 // Straight edges have parallel normals; only corners turn along an arc.
@@ -40,7 +45,8 @@ vec2 roundedBoxNormal(vec2 p, vec2 halfSize, float radius)
     vec2 q = abs(p) - halfSize + radius;
     vec2 corner = max(q, vec2(0.0));
     if (dot(corner, corner) > 0.0001)
-        return normalize(corner) * sign(p);
+        return normalize(ubuf.cornerExponent == 2.0 ? corner
+                         : pow(corner, vec2(ubuf.cornerExponent - 1.0))) * sign(p);
     return q.x > q.y ? vec2(sign(p.x), 0.0) : vec2(0.0, sign(p.y));
 }
 
@@ -88,7 +94,7 @@ void main()
     float coverage = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, sd);
     float shadowDistance = roundedBox(curvedLocal - vec2(0.0, 2.0), halfSize, radius);
     float shadow = exp(-max(shadowDistance, 0.0) / 3.0)
-                 * mix(0.10, 0.16, ubuf.darkMode) * ubuf.presence;
+                 * mix(0.10, 0.16, ubuf.darkMode) * ubuf.presence * ubuf.shadowStrength;
     if (coverage <= 0.0) {
         fragColor = vec4(0.0, 0.0, 0.0, shadow) * ubuf.qt_Opacity;
         return;
@@ -134,7 +140,7 @@ void main()
     float counterLight = pow(max(dot(normal, normalize(vec3(0.45, 0.8, 1.4))), 0.0), 90.0);
     float rimLight = pow(max(dot(edgeNormal, normalize(vec2(-0.5, -0.8))), 0.0), 3.0);
     vec3 reflection = mix(backdrop, vec3(0.94, 0.97, 1.0), 0.85);
-    material = mix(material, reflection, fresnel * (0.12 + 0.52 * rimLight));
+    material = mix(material, reflection, fresnel * (0.12 + 0.52 * rimLight * (1.0 - u)));
     material += reflection * (specular * 0.46 + counterLight * 0.16);
     material += reflection * mix(0.010, 0.035, ubuf.darkMode) * (1.0 - ubuf.materialMix);
 

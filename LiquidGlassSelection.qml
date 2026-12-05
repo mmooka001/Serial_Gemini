@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 
 // 只绘制材质，采样独立的背景层；文字和输入事件由上方的原始控件负责。
 Item {
@@ -16,9 +15,12 @@ Item {
     property color baseColor: dark ? "#222428" : "#f5f6f8"
     property real materialMix: 0.10
     property real blurRadius: 0.7
+    readonly property bool preblur: shaderAvailable && blurRadius > 2
     property real glassDepth: 7
     property real bevelWidth: 5
     property real cornerRadius: 14
+    property real cornerExponent: 2
+    property bool drawShadow: true
     property real edgeStrength: 1
     property real saturation: 1.2
     property real brightness: dark ? 1.12 : 1
@@ -73,27 +75,34 @@ Item {
                              Math.ceil(root.height * Screen.devicePixelRatio))
     }
 
-    // 大范围雾化先走可分离的模糊通道，避免稀疏采样留下背景文字重影。
-    MultiEffect {
-        id: softBackdrop
-        width: root.width
-        height: root.height
-        source: root.shaderAvailable && root.blurRadius > 2 ? backdropTexture : null
-        blurEnabled: true
-        blurMax: 16
-        blur: Math.min(1, root.blurRadius / 16)
-        autoPaddingEnabled: false
+    // 先水平再垂直采样，折射时读取平滑后的背景。
+    ShaderEffect {
+        id: blurHorizontal
+        anchors.fill: parent
         visible: false
+        property var source: root.preblur ? backdropTexture : null
+        property vector2d sampleStep: Qt.vector2d(root.blurRadius / (8 * Math.max(1, width)), 0)
+        fragmentShader: "qrc:/shaders/glassblur.frag.qsb"
     }
-
+    ShaderEffectSource {
+        id: horizontalTexture
+        sourceItem: root.preblur ? blurHorizontal : null
+        visible: false
+        textureSize: Qt.size(Math.ceil(root.width / 2), Math.ceil(root.height / 2))
+    }
+    ShaderEffect {
+        id: blurVertical
+        anchors.fill: parent
+        visible: false
+        property var source: root.preblur ? horizontalTexture : null
+        property vector2d sampleStep: Qt.vector2d(0, root.blurRadius / (8 * Math.max(1, height)))
+        fragmentShader: "qrc:/shaders/glassblur.frag.qsb"
+    }
     ShaderEffectSource {
         id: blurredTexture
-        width: root.width
-        height: root.height
-        sourceItem: root.blurRadius > 2 ? softBackdrop : null
+        sourceItem: root.preblur ? blurVertical : null
         visible: false
-        live: root.shaderAvailable && root.blurRadius > 2
-        textureSize: backdropTexture.textureSize
+        textureSize: horizontalTexture.textureSize
     }
 
     Rectangle {
@@ -114,7 +123,7 @@ Item {
     ShaderEffect {
         visible: root.shaderAvailable
         anchors.fill: parent
-        property var source: root.blurRadius > 2 ? blurredTexture : backdropTexture
+        property var source: root.preblur ? blurredTexture : backdropTexture
         property vector2d surfaceSize: Qt.vector2d(width, height)
         property real lensY: root.selectionRect.y
         property real lensHeight: root.selectionRect.height
@@ -129,6 +138,8 @@ Item {
         property real glassDepth: root.glassDepth
         property real bevelWidth: root.bevelWidth
         property real cornerRadius: root.cornerRadius
+        property real cornerExponent: root.cornerExponent
+        property real shadowStrength: root.drawShadow ? 1 : 0
         property real edgeStrength: root.edgeStrength
         property real saturation: root.saturation
         property real brightness: root.brightness

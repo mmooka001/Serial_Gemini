@@ -297,7 +297,7 @@ private:
                   .arg(countOccurrences(commandOnly, QByteArray("QA_B|")))
                   .arg(manualCountBefore).arg(ordered).arg(intervalSeparation));
         check(QStringLiteral("manual input HEX buffer and intervals stay independent from command loop"),
-              mainA.input->property("text").toString() == QStringLiteral("4D 3B")
+              mainA.input->property("text").toString() == QStringLiteral("\"M;\"")
                   && mainA.root->property("globalTxHex").toBool()
                   && mainA.root->property("sendInterval").toInt() == 95
                   && mainA.root->property("loopInterval").toInt() == 45,

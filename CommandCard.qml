@@ -147,8 +147,7 @@ Rectangle {
     function openActions(position: point) {
         if (reorderHeld) return
         var origin = card.mapToItem(actionsPopup.parent, Math.max(0, Math.min(width - actionsPopup.width, position.x)), position.y)
-        actionsPopup.x = origin.x
-        actionsPopup.y = origin.y
+        actionsPopup.anchorPosition = origin
         actionsPopup.open()
     }
 
@@ -370,47 +369,28 @@ Rectangle {
     Popup {
         id: actionsPopup
         objectName: "commandActionsPopup"
+        property point anchorPosition
         parent: card.Window.window ? card.Window.window.contentItem : card
+        x: anchorPosition.x + actionsGlass.offsetX
+        y: anchorPosition.y + actionsGlass.offsetY + actionsGlass.slideOffset
+        margins: 8
         implicitWidth: Math.max(sendAction.implicitWidth, formatAction.implicitWidth, deleteAction.implicitWidth) + leftPadding + rightPadding
         width: implicitWidth
-        padding: 5
-        implicitHeight: actions.implicitHeight + 10
+        padding: 7
+        implicitHeight: actions.implicitHeight + topPadding + bottomPadding
         focus: true
         closePolicy: Popup.CloseOnEscape
         onClosed: Qt.callLater(card.flushCommit)
-        background: Item {
-            Rectangle {
-                anchors.fill: parent
-                radius: 12
-                color: card.theme.raised
-                border.color: card.theme.line
-                visible: !card.backdropItem
-            }
-            Loader {
-                anchors.fill: parent
-                active: actionsPopup.visible && card.backdropItem !== null
-                sourceComponent: LiquidGlassSelection {
-                    sourceItem: card.backdropItem
-                    sourceRect: {
-                        if (!actionsPopup.visible || !card.backdropItem) return Qt.rect(0, 0, width, height)
-                        var origin = actionsPopup.contentItem.mapToItem(card.backdropItem, -actionsPopup.leftPadding, -actionsPopup.topPadding)
-                        return Qt.rect(origin.x, origin.y, width, height)
-                    }
-                    fixedRect: Qt.rect(0, 0, width, height)
-                    dark: card.theme.dark
-                    baseColor: card.theme.raised
-                    materialMix: card.theme.dark ? 0.68 : 0.76
-                    blurRadius: 14
-                    glassDepth: 10
-                    bevelWidth: 7
-                    cornerRadius: 12
-                    edgeStrength: 0.45
-                    saturation: 1.35
-                    brightness: 1.04
-                    dispersion: 0.6
-                    animationsEnabled: false
-                }
-            }
+        transformOrigin: Item.TopLeft
+        enter: card.theme.popupMotion ? actionsGlass.enterMotion : null
+        exit: card.theme.popupMotion ? actionsGlass.exitMotion : null
+        background: GlassPopupSurface {
+            id: actionsGlass
+            popup: actionsPopup
+            backdrop: card.backdropItem
+            tint: card.theme.raised
+            dark: card.theme.dark
+            dragHeight: height
         }
         contentItem: Column {
             id: actions

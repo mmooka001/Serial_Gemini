@@ -29,19 +29,21 @@ qt_add_executable(MySerial_Gemini
     app_icon.rc
 )
 
+set_property(SOURCE app_icon.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/app_icon.ico")
+
 target_compile_definitions(MySerial_Gemini PRIVATE GEMINI_SERIAL_VERSION="${PROJECT_VERSION}")
 
 # 添加 QML 模块到该 target
 qt_add_qml_module(MySerial_Gemini
     URI MySerial_Gemini
     VERSION 1.0
-    QML_FILES Main.qml HintBubble.qml CompareWorkspace.qml AppTheme.qml ActionButton.qml CommandCard.qml CommandReorderController.qml TerminalMessageText.qml PopupInputGuard.qml IntervalField.qml PanelDivider.qml SidebarResizeController.qml WindowDragArea.qml WindowStateController.qml SlimScrollBar.qml FocusDismissLayer.qml SendController.qml SegmentedControl.qml AccentColorPicker.qml LiquidGlassSelection.qml LiquidGlassToolbar.qml GlassComboBox.qml SerialLogo.qml
+    QML_FILES Main.qml GlassPopupSurface.qml GlassPopupMotion.qml HintBubble.qml CompareWorkspace.qml AppTheme.qml ActionButton.qml CommandCard.qml CommandReorderController.qml TerminalMessageText.qml PopupInputGuard.qml IntervalField.qml PanelDivider.qml SidebarResizeController.qml WindowDragArea.qml WindowStateController.qml SlimScrollBar.qml FocusDismissLayer.qml SendController.qml SegmentedControl.qml AccentColorPicker.qml LiquidGlassSelection.qml LiquidGlassToolbar.qml GlassComboBox.qml SerialLogo.qml
 )
 
 qt_add_shaders(MySerial_Gemini "liquid_glass_shaders"
     PREFIX "/shaders"
     BASE "shaders"
-    FILES shaders/liquidglass.frag
+    FILES shaders/liquidglass.frag shaders/glassblur.frag
 )
 
 # 链接库

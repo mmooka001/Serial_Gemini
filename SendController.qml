@@ -5,6 +5,8 @@ QtObject {
     required property var backend
     property string inputText: ""
     property bool hexMode: true
+    property bool joinMode: false
+    readonly property int mode: joinMode ? 2 : hexMode ? 1 : 0
     property int checksumType: 0
     property int interval: 500
     property bool running: false
@@ -12,21 +14,29 @@ QtObject {
     readonly property int livePreviewLimit: 8192
     readonly property bool previewPending: previewTimer.running
     readonly property string encoding: backend.dataEncoding
-    readonly property var hexInput: hexMode && !previewPending ? backend.prepareHexInput(inputText, false)
-        : ({valid: true, containsText: false, error: ""})
-    readonly property string hexInputError: hexMode && inputText.length > 0 && !hexInput.valid ? hexInput.error : ""
-    readonly property string conversionNotice: "引号内文本将转换为" + encoding + "的 HEX 编码发送"
-    readonly property bool needsConversion: hexMode && hexInput.valid && hexInput.containsText
-    signal inputConverted(string hex)
+    readonly property var inputPreview: previewPending ? ({valid: true}) : parseInput()
+    readonly property string inputError: inputText.length > 0 && !inputPreview.valid ? inputPreview.error : ""
+    readonly property string conversionNotice: "引号内文字按 " + encoding + " 编码发送"
+    readonly property bool needsConversion: hexMode && inputPreview.valid && !!inputPreview.containsText
     onInputTextChanged: {
         notice = ""
         if (inputText.length > livePreviewLimit) previewTimer.restart()
         else previewTimer.stop()
     }
     onEncodingChanged: notice = ""
+    onModeChanged: notice = ""
 
     property Timer previewTimer: Timer { interval: 180 }
 
+    function setMode(index: int) {
+        joinMode = index === 2
+        hexMode = index === 1
+    }
+    function parseInput(): var {
+        if (joinMode) return backend.prepareConcatenatedInput(inputText, encoding, checksumType)
+        if (hexMode) return backend.prepareHexInput(inputText, false)
+        return {valid: true}
+    }
     function validate(parsed): bool {
         if (!backend.isOpen) { notice = "请先连接串口。"; return false }
         if (!inputText.length) { notice = "请输入要发送的内容。"; return false }
@@ -34,24 +44,13 @@ QtObject {
         notice = ""
         return true
     }
-    function preparedInput(parsed): string {
-        if (!parsed.containsText) return inputText
-        // Avoid expanding a large quoted paste into a much larger editable HEX string.
-        if (!parsed.hex.length || parsed.hex.length > livePreviewLimit) {
-            notice = conversionNotice
-            return inputText
-        }
-        inputConverted(parsed.hex)
-        notice = conversionNotice
-        return parsed.hex
-    }
     function sendOnce(): bool {
-        if (!backend.isOpen || !inputText.length) return validate(hexInput)
-        const parsed = previewPending && hexMode ? backend.prepareHexInput(inputText, false) : hexInput
+        if (!backend.isOpen || !inputText.length) return validate(inputPreview)
+        const parsed = previewPending ? parseInput() : inputPreview
         if (!validate(parsed)) return false
-        const payload = preparedInput(parsed)
-        const accepted = checksumType > 0 ? backend.sendDataWithChecksum(payload, hexMode, checksumType)
-                                          : backend.sendData(payload, hexMode)
+        if (joinMode) return backend.sendConcatenated(inputText, checksumType)
+        const accepted = checksumType > 0 ? backend.sendDataWithChecksum(inputText, hexMode, checksumType)
+                                          : backend.sendData(inputText, hexMode)
         return accepted !== false
     }
     function sendPreset(payload: string, presetHex: bool): bool {
@@ -72,10 +71,9 @@ QtObject {
     }
     function toggleRepeat() {
         if (running) { running = false; return }
-        if (!backend.isOpen || !inputText.length) { validate(hexInput); return }
-        const parsed = previewPending && hexMode ? backend.prepareHexInput(inputText, false) : hexInput
+        if (!backend.isOpen || !inputText.length) { validate(inputPreview); return }
+        const parsed = previewPending ? parseInput() : inputPreview
         if (!validate(parsed)) return
-        preparedInput(parsed)
         running = true
     }
     property Timer repeatTimer: Timer {

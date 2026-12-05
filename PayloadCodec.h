@@ -119,6 +119,19 @@ struct HexInput {
     bool valid() const { return error.isEmpty() && !bytes.isEmpty(); }
 };
 
+inline bool isTextQuote(QChar ch) {
+    return ch == '"' || ch == QChar(0x201c);
+}
+
+// Returns the closing quote, or the end of the input for an unfinished literal.
+inline qsizetype quoteEnd(QStringView text, qsizetype start, QChar close) {
+    for (qsizetype i = start + 1; i < text.size(); ++i) {
+        if (text[i] == close) return i;
+        if (text[i] == '\\' && i + 1 < text.size()) ++i;
+    }
+    return text.size();
+}
+
 inline int hexDigit(QChar ch) {
     const auto value = ch.unicode();
     if (value >= '0' && value <= '9') return value - '0';
@@ -154,22 +167,23 @@ inline HexInput parseHex(const QString &text, const QString &encoding) {
     while (position < text.size()) {
         if (text[position].isSpace()) { ++position; continue; }
         const qsizetype start = position;
-        if (text[position] == '"') {
-            ++position;
-            bool escaped = false;
-            bool closed = false;
-            while (position < text.size()) {
-                const QChar ch = text[position++];
-                if (!escaped && ch == '"') { closed = true; break; }
-                if (!escaped && ch == '\\') escaped = true;
-                else escaped = false;
-            }
-            if (!closed) {
-                result.error = QStringLiteral("文字请用英文双引号成对包住，例如 01 \"AT\" 0D。");
+        if (isTextQuote(text[position])) {
+            const bool curly = text[start] != '"';
+            const qsizetype end = quoteEnd(text, start, curly ? QChar(0x201d) : QChar('"'));
+            if (end == text.size()) {
+                result.error = QStringLiteral("请用成对的双引号包住文字，例如 01 \"AT\" 0D。");
                 return result;
             }
+            position = end + 1;
             QJsonParseError error;
-            const auto literal = QJsonDocument::fromJson(("[" + text.mid(start, position - start) + "]").toUtf8(), &error);
+            QString body = text.mid(start + 1, end - start - 1);
+            if (curly) {
+                for (qsizetype i = 0; i < body.size(); ++i) {
+                    if (body[i] == '\\') ++i;
+                    else if (body[i] == '"') body.insert(i++, '\\');
+                }
+            }
+            const auto literal = QJsonDocument::fromJson(("[\"" + body + "\"]").toUtf8(), &error);
             if (error.error != QJsonParseError::NoError || !literal.isArray() || !literal.array().first().isString()) {
                 result.error = QStringLiteral("引号内的换行或引号请使用 \\n、\\r、\\\" 等转义写法。");
                 return result;
@@ -177,9 +191,9 @@ inline HexInput parseHex(const QString &text, const QString &encoding) {
             result.bytes += encodeText(literal.array().first().toString(), encoding);
             result.containsText = true;
         } else {
-            while (position < text.size() && !text[position].isSpace() && text[position] != '"') ++position;
+            while (position < text.size() && !text[position].isSpace() && !isTextQuote(text[position])) ++position;
             if (!appendHexToken(QStringView(text).mid(start, position - start), result.bytes)) {
-                result.error = QStringLiteral("HEX 模式只接受成对字节；文字请加英文双引号，例如 01 \"AT\" 0D。");
+                result.error = QStringLiteral("HEX 模式需要成对字节，文字请加双引号，例如 01 \"AT\" 0D。");
                 return result;
             }
         }

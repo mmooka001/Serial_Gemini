@@ -1,7 +1,40 @@
 #include "SerialManager.h"
 #include "ChecksumHelper.h"
+#include "ConcatScript.h"
 #include <QDateTime>
+#include <QSyntaxHighlighter>
 #include <utility>
+
+class QuotedTextHighlighter final : public QSyntaxHighlighter
+{
+public:
+    explicit QuotedTextHighlighter(QTextDocument *document) : QSyntaxHighlighter(document) {}
+
+    void setStyle(bool enabled, const QColor &color)
+    {
+        if (m_enabled == enabled && m_color == color) return;
+        m_enabled = enabled;
+        m_color = color;
+        rehighlight();
+    }
+
+protected:
+    void highlightBlock(const QString &text) override
+    {
+        if (!m_enabled) return;
+        for (qsizetype position = 0; position < text.size(); ++position) {
+            if (!PayloadCodec::isTextQuote(text[position])) continue;
+            const QChar close = text[position] == '"' ? QChar('"') : QChar(0x201d);
+            const qsizetype end = PayloadCodec::quoteEnd(text, position, close);
+            setFormat(int(position), int(qMin(end + 1, text.size()) - position), m_color);
+            position = end;
+        }
+    }
+
+private:
+    bool m_enabled = false;
+    QColor m_color;
+};
 
 SerialManager::SerialManager(QObject *parent)
     : QObject(parent), m_serialPort(new QSerialPort(this))
@@ -135,8 +168,47 @@ bool SerialManager::sendDataWithChecksum(const QString &data, bool isHex, int ch
     const auto parsed = isHex ? PayloadCodec::parseHex(data, m_dataEncoding) : PayloadCodec::HexInput();
     if (isHex && !parsed.valid()) { emit errorOccurred(parsed.error); return false; }
     const QByteArray payload = isHex ? parsed.bytes : PayloadCodec::encodeText(data, m_dataEncoding);
+    return sendPayload(payload, isHex, checksumType, m_lineEndingMode);
+}
+
+QVariantMap SerialManager::prepareConcatenatedInput(const QString &text, const QString &encoding, int checksumType) const
+{
+    const auto parsed = ConcatScript::parse(text, encoding);
+    const QByteArray checksum = parsed.valid()
+        ? ChecksumHelper::calculate(parsed.bytes, static_cast<ChecksumHelper::ChecksumType>(checksumType))
+        : QByteArray();
+    return {{"valid", parsed.valid()}, {"error", parsed.error},
+            {"checksum", QString::fromLatin1(checksum.toHex(' ').toUpper())}};
+}
+
+bool SerialManager::sendConcatenated(const QString &text, int checksumType)
+{
+    if (!m_serialPort->isOpen()) {
+        emit errorOccurred("Serial port is not open!");
+        return false;
+    }
+    const auto parsed = ConcatScript::parse(text, m_dataEncoding);
+    if (!parsed.valid()) {
+        emit errorOccurred(parsed.error);
+        return false;
+    }
+    return sendPayload(parsed.bytes, false, checksumType, 0);
+}
+
+void SerialManager::setQuotedTextHighlight(QQuickTextDocument *quickDocument, bool enabled, const QColor &color)
+{
+    if (!quickDocument || !quickDocument->textDocument()) return;
+    if (!m_quotedTextHighlighter || m_quotedTextHighlighter->document() != quickDocument->textDocument()) {
+        delete m_quotedTextHighlighter;
+        m_quotedTextHighlighter = new QuotedTextHighlighter(quickDocument->textDocument());
+    }
+    m_quotedTextHighlighter->setStyle(enabled, color);
+}
+
+bool SerialManager::sendPayload(const QByteArray &payload, bool isHex, int checksumType, int lineEnding)
+{
     const QByteArray checksum = ChecksumHelper::calculate(payload, static_cast<ChecksumHelper::ChecksumType>(checksumType));
-    const QByteArray bytes = PayloadCodec::frame(payload, isHex, m_lineEndingMode, checksum);
+    const QByteArray bytes = PayloadCodec::frame(payload, isHex, lineEnding, checksum);
 
     if (bytes.isEmpty()) return false;
     constexpr qsizetype maxQueuedBytes = 1024 * 1024;

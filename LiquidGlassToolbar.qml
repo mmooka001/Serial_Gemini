@@ -11,13 +11,12 @@ Item {
     property int count: 4
     property real itemHeight: 48
     property real spacing: 4
-    readonly property bool dragging: pointer.pressed && held
+    property bool dragging: false
     readonly property int hoveredIndex: pointer.containsMouse ? indexAt(pointer.mouseY) : -1
     readonly property int pressedIndex: pointer.pressed ? pressIndex : -1
     readonly property int previewIndex: dragging ? indexAt(pointer.mouseY) : currentIndex
     signal activated(int index, bool toggle)
 
-    property bool held: false
     property int pressIndex: -1
     property bool initialized: false
     property bool settled: true
@@ -55,7 +54,8 @@ Item {
         if (initialized) settled = false
     }
     function cancelDrag() {
-        held = false
+        if (dragging) velocityY *= 0.35
+        dragging = false
         pressIndex = -1
         wake()
     }
@@ -64,13 +64,20 @@ Item {
         dt = Math.max(0.001, Math.min(dt, 0.032))
         var steps = Math.ceil(dt / 0.008)
         var step = dt / steps
-        var stiffness = dragging ? 340 : 300
-        var damping = dragging ? 28 : 26
+        var stiffness = 300
+        var damping = 26
+        if (dragging) {
+            var followSpeed = (targetY - centerY) / dt
+            velocityY += (followSpeed - velocityY) * (1 - Math.exp(-dt * 22))
+            centerY = targetY
+        }
         for (var i = 0; i < steps; ++i) {
             velocityX += ((targetX - centerX) * stiffness - velocityX * damping) * step
-            velocityY += ((targetY - centerY) * stiffness - velocityY * damping) * step
             centerX += velocityX * step
-            centerY += velocityY * step
+            if (!dragging) {
+                velocityY += ((targetY - centerY) * stiffness - velocityY * damping) * step
+                centerY += velocityY * step
+            }
         }
         // 速度与弹簧张力共同驱动轻微的拉伸、挤压和不对称弯曲。
         var tension = targetY - centerY
@@ -131,6 +138,11 @@ Item {
         opacity: control.dragging || control.currentIndex >= 0 ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
         baseColor: control.baseColor
+        cornerExponent: 2.8
+        edgeStrength: 0.55
+        dispersion: 0.35
+        bevelWidth: 3.5
+        materialMix: 0.15
         dark: control.dark
         animationsEnabled: false
         deformation: Qt.vector2d(control.bendX, control.bendY)
@@ -142,30 +154,27 @@ Item {
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton
         preventStealing: true
-        pressAndHoldInterval: 320
         cursorShape: control.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
         onPressed: (mouse) => {
             control.pressIndex = control.indexAt(mouse.y)
             control.pointerX = mouse.x
             control.pointerY = mouse.y
         }
-        onPressAndHold: (mouse) => {
-            control.pointerX = mouse.x
-            control.pointerY = mouse.y
-            control.held = true
-        }
         onPositionChanged: (mouse) => {
-            if (!control.dragging) return
+            if (!pressed || control.pressIndex < 0) return
+            // 保留 3 像素余量，避免单击时的手抖触发拖动。
+            if (!control.dragging && Math.max(Math.abs(mouse.x - control.pointerX),
+                                             Math.abs(mouse.y - control.pointerY)) < 3) return
             control.pointerX = mouse.x
             control.pointerY = mouse.y
+            control.dragging = true
         }
         onReleased: (mouse) => {
-            var wasDragging = control.held
-            var index = wasDragging ? control.indexAt(mouse.y) : control.pressIndex
-            control.held = false
-            control.pressIndex = -1
-            if (wasDragging || containsMouse) control.activated(index, !wasDragging)
-            control.wake()
+            const wasDragging = control.dragging
+            const index = wasDragging ? control.indexAt(mouse.y) : control.pressIndex
+            control.cancelDrag()
+            if (index >= 0 && (wasDragging || containsMouse))
+                control.activated(index, !wasDragging)
         }
         onCanceled: control.cancelDrag()
     }

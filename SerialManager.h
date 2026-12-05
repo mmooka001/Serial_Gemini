@@ -9,8 +9,11 @@
 #include <QGuiApplication>
 #include <QQueue>
 #include <QTimer>
+#include <QPointer>
+#include <QQuickTextDocument>
 
 #include "PayloadCodec.h"
+class QuotedTextHighlighter;
 
 class SerialManager : public QObject
 {
@@ -52,6 +55,9 @@ public:
     Q_INVOKABLE void closePort();
     Q_INVOKABLE bool sendData(const QString &data, bool isHex);
     Q_INVOKABLE bool sendDataWithChecksum(const QString &data, bool isHex, int checksumType);
+    Q_INVOKABLE bool sendConcatenated(const QString &text, int checksumType);
+    Q_INVOKABLE QVariantMap prepareConcatenatedInput(const QString &text, const QString &encoding, int checksumType) const;
+    Q_INVOKABLE void setQuotedTextHighlight(QQuickTextDocument *document, bool enabled, const QColor &color);
     Q_INVOKABLE void configureReceivePackets(int mode, int milliseconds, int bytes);
     Q_INVOKABLE void discardReceivePacket();
     Q_INVOKABLE int encodedByteCount(const QString &text, const QString &encoding) const {
@@ -60,11 +66,8 @@ public:
     Q_INVOKABLE bool isHexInput(const QString &text) const { return PayloadCodec::isHex(text); }
     Q_INVOKABLE QVariantMap prepareHexInput(const QString &text, bool includeHex = true) const {
         const auto parsed = PayloadCodec::parseHex(text, m_dataEncoding);
-        // Only short quoted inputs need a formatted preview for the inline conversion.
-        constexpr qsizetype maxPreviewBytes = 2731;
-        const bool formatHex = includeHex || (parsed.containsText && parsed.bytes.size() <= maxPreviewBytes);
         return {{"valid", parsed.valid()}, {"containsText", parsed.containsText},
-                {"hex", formatHex && parsed.valid()
+                {"hex", includeHex && parsed.valid()
                             ? QString::fromLatin1(parsed.bytes.toHex(' ').toUpper()) : QString()},
                 {"byteCount", parsed.valid() ? parsed.bytes.size() : 0}, {"error", parsed.error}};
     }
@@ -95,6 +98,7 @@ private:
         QString encoding;
     };
     bool writeNextChunk();
+    bool sendPayload(const QByteArray &payload, bool isHex, int checksumType, int lineEnding);
     void bufferReceivedBytes(const QByteArray &bytes, qint64 timestamp);
     void flushReceivePacket();
     void emitReceivePacket(const QByteArray &bytes, qint64 timestamp);
@@ -114,6 +118,7 @@ private:
     int m_lineEndingMode = 0;
     QString m_dataEncoding = QStringLiteral("UTF-8");
     PayloadCodec::StreamDecoder m_rxDecoder;
+    QPointer<QuotedTextHighlighter> m_quotedTextHighlighter;
 };
 
 #endif // SERIALMANAGER_H
