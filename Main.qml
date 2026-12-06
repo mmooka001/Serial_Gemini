@@ -667,99 +667,84 @@ Window {
                 width: parent.width
                 height: railButtons.implicitHeight
 
-                // 底层画布保持完全透明（避免与原生亚克力 shellBackdrop 二次叠加），仅承载静止底板与图标文字。
-                Item {
-                    id: railStage
-                    anchors.fill: parent
-                    z: 0
+                Column {
+                    id: railButtons
+                    z: 1
+                    width: parent.width
+                    spacing: 4
 
-                    Rectangle {
-                        id: railRestPlatter
-                        z: 1
-                        x: railGlass.centerX - railGlass.restWidth / 2
-                        y: railGlass.centerY - railGlass.restHeight / 2
-                        width: railGlass.restWidth
-                        height: railGlass.restHeight
-                        radius: 14
-                        color: isDark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.065)
-                        opacity: (railGlass.currentIndex >= 0 ? 1 : 0) * Math.max(0, 1 - railGlass.lift * 1.4)
-                        Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                    }
+                    Repeater {
+                        id: railRepeater
+                        model: [
+                            { panel: 0, symbol: "\uE839", label: "连接" },
+                            { panel: 1, symbol: "\uE8A5", label: "指令" },
+                            { panel: 4, symbol: "\uE8AB", label: "比对" },
+                            { panel: 2, symbol: "\uE9D9", label: "码表" },
+                            { panel: 3, symbol: "\uE713", label: "设置" }
+                        ]
+                        delegate: Item {
+                            id: railButton
+                            required property int index
+                            required property var modelData
+                            width: railButtons.width
+                            height: railGlass.itemHeight
+                            readonly property bool selected: railGlass.previewIndex === index
 
-                    Column {
-                        id: railButtons
-                        z: 2
-                        width: parent.width
-                        spacing: 4
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.leftMargin: 4
+                                anchors.rightMargin: 4
+                                anchors.topMargin: 2
+                                anchors.bottomMargin: 2
+                                radius: 14
+                                color: isDark ? "#ffffff" : "#000000"
+                                opacity: railGlass.hoveredIndex === railButton.index && !railButton.selected ? 0.055 : 0
+                                Behavior on opacity { NumberAnimation { duration: 140 } }
+                            }
 
-                        Repeater {
-                            id: railRepeater
-                            model: [
-                                { panel: 0, symbol: "\uE839", label: "连接" },
-                                { panel: 1, symbol: "\uE8A5", label: "指令" },
-                                { panel: 4, symbol: "\uE8AB", label: "比对" },
-                                { panel: 2, symbol: "\uE9D9", label: "码表" },
-                                { panel: 3, symbol: "\uE713", label: "设置" }
-                            ]
-                            delegate: Item {
-                                id: railButton
-                                required property int index
-                                required property var modelData
-                                width: railButtons.width
-                                height: railGlass.itemHeight
-                                readonly property bool selected: railGlass.previewIndex === index
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 4
-                                    anchors.rightMargin: 4
-                                    anchors.topMargin: 2
-                                    anchors.bottomMargin: 2
-                                    radius: 14
-                                    color: isDark ? "#ffffff" : "#000000"
-                                    opacity: railGlass.hoveredIndex === railButton.index && !railButton.selected && railGlass.lift < 0.05 ? 0.055 : 0
-                                    Behavior on opacity { NumberAnimation { duration: 140 } }
-                                }
-
-                                Item {
-                                    anchors.centerIn: parent
+                            Item {
+                                anchors.centerIn: parent
+                                width: parent.width
+                                height: 23 + railLabel.height
+                                scale: railGlass.pressedIndex === railButton.index && !railGlass.dragging ? 0.94 : 1
+                                Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                                Text {
                                     width: parent.width
-                                    height: 23 + railLabel.height
-                                    Text {
-                                        width: parent.width
-                                        height: 20
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                        text: railButton.modelData.symbol
-                                        font.family: "Segoe Fluent Icons"
-                                        font.pixelSize: 19
-                                        color: railButton.selected ? clHighlight : clText
-                                        Behavior on color { ColorAnimation { duration: 180 } }
-                                    }
-                                    Text {
-                                        id: railLabel
-                                        y: 23
-                                        width: parent.width
-                                        height: Math.max(11, implicitHeight)
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                        text: railButton.modelData.label
-                                        font.pixelSize: appTheme.uiPixels(9)
-                                        color: railButton.selected ? clHighlight : clText
-                                        Behavior on color { ColorAnimation { duration: 180 } }
-                                    }
+                                    height: 20
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: railButton.modelData.symbol
+                                    font.family: "Segoe Fluent Icons"
+                                    font.pixelSize: 19
+                                    color: railButton.selected ? clHighlight : clText
+                                    Behavior on color { ColorAnimation { duration: 180 } }
+                                }
+                                Text {
+                                    id: railLabel
+                                    y: 23
+                                    width: parent.width
+                                    height: Math.max(11, implicitHeight)
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: railButton.modelData.label
+                                    font.pixelSize: appTheme.uiPixels(9)
+                                    color: railButton.selected ? clHighlight : clText
+                                    Behavior on color { ColorAnimation { duration: 180 } }
                                 }
                             }
+
                         }
                     }
                 }
 
                 LiquidGlassToolbar {
                     id: railGlass
-                    z: 2
                     anchors.fill: parent
-                    sourceItem: railStage
-                    sourceRect: Qt.rect(0, 0, width, height)
+                    sourceItem: shellBackdrop
+                    sourceRect: {
+                        var origin = railNavigation.mapToItem(shellBackdrop, 0, 0)
+                        return Qt.rect(origin.x, origin.y, width, height)
+                    }
                     baseColor: window.clToolSurface
                     currentIndex: railRepeater.model.findIndex(entry => entry.panel === sidePanel)
                     count: railRepeater.count
@@ -2916,7 +2901,6 @@ Window {
                 backdrop: rootRect
                 tint: appTheme.raised
                 dark: appTheme.dark
-                alert: true
                 dragHeight: commandDiscardDialog.topPadding + appTheme.uiPixels(18)
                 slideDistance: 14
             }

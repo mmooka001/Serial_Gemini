@@ -8,13 +8,10 @@ Item {
     required property Item backdrop
     required property color tint
     required property bool dark
-    property bool alert: false
-    property real radius: alert ? 30 : 24
-    property real blurSigma: alert ? 16 : 12
+    property real radius: 19
     property real dragHeight: 0
     property real slideOffset: 0
-    property real slideDistance: -12
-    property real morphProgress: 1
+    property real slideDistance: -14
     readonly property Transition enterMotion: GlassPopupMotion {
         panel: surface
         slideDistance: surface.slideDistance
@@ -28,23 +25,20 @@ Item {
     readonly property bool dragging: pointer.active
     property real offsetX: dragging ? pointer.activeTranslation.x : 0
     property real offsetY: dragging ? pointer.activeTranslation.y : 0
-    readonly property real samplePadding: Math.max(30, Math.ceil(blurSigma * 2.5))
+    readonly property real samplePadding: 16
 
     Connections {
         target: surface.popup
-        function onClosed() {
-            surface.slideOffset = 0
-            surface.morphProgress = 1
-        }
+        function onClosed() { surface.slideOffset = 0 }
     }
 
     Behavior on offsetX {
         enabled: !surface.dragging && (surface.popup?.opened ?? false)
-        SpringAnimation { spring: 5; damping: 0.42; epsilon: 0.08 }
+        SpringAnimation { spring: 5; damping: 0.40; epsilon: 0.08 }
     }
     Behavior on offsetY {
         enabled: !surface.dragging && (surface.popup?.opened ?? false)
-        SpringAnimation { spring: 5; damping: 0.42; epsilon: 0.08 }
+        SpringAnimation { spring: 5; damping: 0.40; epsilon: 0.08 }
     }
 
     Item {
@@ -68,14 +62,13 @@ Item {
         anchors.fill: parent
         active: surface.popup?.visible ?? false
         sourceComponent: Item {
-            // FlClash menuShadows: 单层宽投影（亮色 alpha 0.118，暗色 1.5x，blur 29，offset (0, 8)）。
             RectangularShadow {
                 anchors.fill: parent
                 visible: glass.shaderAvailable
-                radius: glass.cornerRadius
-                blur: 29
-                offset: Qt.vector2d(0, 8)
-                color: surface.dark ? "#2e000000" : "#1e000000"
+                radius: surface.radius
+                blur: 18
+                offset: Qt.vector2d(0, 5)
+                color: surface.dark ? "#47000000" : "#260e1320"
             }
             LiquidGlassSelection {
                 id: glass
@@ -92,31 +85,20 @@ Item {
                 fixedRect: Qt.rect(-x, -y, surface.width, surface.height)
                 dark: surface.dark
                 baseColor: surface.tint
-                // 严格对应 prism_ui LiquidGlassStyle.menu / alert
-                materialMix: surface.dark ? 0.63 : 0.55
-                blurRadius: surface.blurSigma
-                refraction: 60
-                bevelWidth: 20
-                cornerRadius: Math.min(Math.min(surface.width, surface.height) * 0.5,
-                                       surface.radius + (1 - surface.morphProgress) * 10)
-                saturation: surface.dark ? 1.75 : 2.0
-                brightness: surface.dark ? 1.8 : 1.1
-                contrast: surface.dark ? -0.53 : 0.0
-                rim: 0.0
-                hairline: 0.0
-                hairlineSide: 0.0
-                dispersion: 0.0
-                rimBlur: 0.0
-                endShade: 0.0
+                materialMix: dark ? 0.59 : 0.54
+                blurRadius: 16
+                cornerRadius: surface.radius
+                cornerExponent: 2.8
                 drawShadow: false
-                // 严格对应 prism_ui LiquidGlassRim.menu / alert
-                rimLineSide: surface.alert ? (surface.dark ? 0.75 : 0.35) : (surface.dark ? 0.27 : 0.25)
-                rimLineCorner: surface.alert ? (surface.dark ? 0.10 : 0.22) : (surface.dark ? 0.10 : 0.15)
-                rimLineFlat: surface.alert ? (surface.dark ? 0.03 : 0.12) : (surface.dark ? 0.02 : 0.09)
-                rimShine: surface.dark ? 0.22 : 0.16
+                bevelWidth: 4
+                glassDepth: 8
+                edgeStrength: 0.44
+                dispersion: 0.30
+                saturation: 1.42
+                brightness: dark ? 1.22 : 1.06
                 deformation: Qt.vector2d(
-                    0.032 * surface.offsetX / (30 + Math.abs(surface.offsetX)),
-                    0.032 * surface.offsetY / (30 + Math.abs(surface.offsetY)))
+                    0.035 * surface.offsetX / (30 + Math.abs(surface.offsetX)),
+                    0.035 * surface.offsetY / (30 + Math.abs(surface.offsetY)))
                 animationsEnabled: false
             }
         }

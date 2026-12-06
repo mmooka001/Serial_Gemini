@@ -3,7 +3,7 @@
 ![Qt 6](https://img.shields.io/badge/Qt-6-41CD52?logo=qt&logoColor=white)
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus)
 ![Platform](https://img.shields.io/badge/platform-Windows-0078D4?logo=windows)
-![License](https://img.shields.io/badge/release-GPLv3-blue)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
 Gemini Serial 是一款使用 **Qt 6、QML 和 C++17** 开发的现代化串口调试助手。它面向嵌入式开发、硬件联调、协议测试和串口设备维护，提供清晰的收发终端、HEX/TXT 模式、校验计算、指令预设、循环发送、记录导出及明暗主题。
 
@@ -187,7 +187,7 @@ powershell -ExecutionPolicy Bypass -File .\tests\send_toolbar_layout_test.ps1
 ./scripts/package-windows.ps1 -QtRoot D:/Qt/6.11.0/mingw_64 -CompilerBin D:/Qt/Tools/mingw1310_64/bin -NinjaExecutable E:/DevTools/ninja-win/ninja.exe
 ```
 
-脚本构建 Release、部署 Qt 与编译器运行库，输出 ZIP 和 SHA-256 校验文件到 `release_artifacts/`。包内不包含源码、测试、日志或个人指令数据。最新发布说明见 [v0.7.1 更新记录](docs/RELEASE_NOTES_v0.7.1.md)。
+脚本构建 Release、部署 Qt 与编译器运行库，输出 ZIP 和 SHA-256 校验文件到 `release_artifacts/`。包内不包含源码、测试、日志或个人指令数据。最新发布说明见 [v0.7.2 更新记录](docs/RELEASE_NOTES_v0.7.2.md)。
 
 ## 参与贡献
 
@@ -199,7 +199,7 @@ powershell -ExecutionPolicy Bypass -File .\tests\send_toolbar_layout_test.ps1
 
 ## 许可证
 
-含 Prism UI 液态玻璃移植的版本整体按 [GPLv3](licenses/prism_ui/LICENSE) 分发。Gemini Serial 原有源码继续按 [MIT](LICENSE) 提供。上游来源和 Flutter 许可见 [第三方声明](licenses/prism_ui/NOTICE.md)。
+本项目基于 [MIT License](LICENSE) 开源。
 
 ## 联系方式
 

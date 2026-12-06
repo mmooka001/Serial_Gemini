@@ -62,9 +62,8 @@ Gemini Serial v$version - Windows x64
 
 项目：https://github.com/mmooka001/Serial_Gemini
 更新内容：RELEASE_NOTES.md
-原项目 MIT 许可：LICENSE
-发行版 GPLv3 许可：licenses/prism_ui/LICENSE
-对应源码与第三方许可：THIRD_PARTY_NOTICES.txt、licenses/
+应用许可证：LICENSE
+Qt 和编译器运行库说明：THIRD_PARTY_NOTICES.txt、licenses/
 "@
 [IO.File]::WriteAllText((Join-Path $stageDirectory 'README.txt'), $readme, $utf8)
 
@@ -72,8 +71,6 @@ $qtLicenses = Join-Path (Split-Path (Split-Path $QtRoot -Parent) -Parent) 'Licen
 if (-not (Test-Path -LiteralPath (Join-Path $qtLicenses 'LICENSE'))) { throw 'Qt license texts not found.' }
 $licenseDirectory = Join-Path $stageDirectory 'licenses'
 New-Item -ItemType Directory -Path $licenseDirectory -Force | Out-Null
-Copy-Item -LiteralPath (Join-Path $projectRoot 'licenses/prism_ui') `
-    -Destination (Join-Path $licenseDirectory 'prism_ui') -Recurse
 Copy-Item -LiteralPath $qtLicenses -Destination (Join-Path $licenseDirectory 'Qt') -Recurse
 foreach ($runtime in @('gcc', 'mingw-w64', 'winpthreads')) {
     $runtimeLicenses = Join-Path (Split-Path $CompilerBin -Parent) "licenses/$runtime"
@@ -97,10 +94,7 @@ foreach ($module in @('qtbase', 'qtdeclarative', 'qtserialport', 'qtsvg', 'qttra
 [IO.File]::WriteAllText((Join-Path $licenseDirectory 'Qt/THIRD_PARTY_LICENSES.txt'),
     ($licenseTexts -join "`r`n`r`n----------------------------------------`r`n`r`n"), $utf8)
 $notices = @"
-This release, including the Prism UI port, is distributed under GNU GPL version 3
-without warranty. See licenses/prism_ui/LICENSE and licenses/prism_ui/NOTICE.md.
-The original Gemini Serial code is also available under MIT; see LICENSE.
-Corresponding source and build scripts: https://github.com/mmooka001/Serial_Gemini/tree/v$version
+Gemini Serial is distributed under the MIT license; see LICENSE.
 
 Qt $qtVersion is dynamically linked. Qt license texts, including LGPLv3/GPLv3,
 and extracted third-party license notices are supplied in licenses/Qt/.
@@ -115,8 +109,7 @@ The package includes the dynamically linked runtime DLLs so they can be replaced
 
 $requiredFiles = @('GeminiSerial.exe', 'Qt6Core.dll', 'Qt6Gui.dll', 'Qt6Quick.dll',
     'Qt6SerialPort.dll', 'platforms/qwindows.dll', 'libgcc_s_seh-1.dll',
-    'libstdc++-6.dll', 'libwinpthread-1.dll', 'qml/QtQuick/Effects/qmldir', 'Commands',
-    'licenses/prism_ui/LICENSE', 'licenses/prism_ui/FLUTTER-LICENSE', 'licenses/prism_ui/NOTICE.md')
+    'libstdc++-6.dll', 'libwinpthread-1.dll', 'qml/QtQuick/Effects/qmldir', 'Commands')
 foreach ($relativePath in $requiredFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $stageDirectory $relativePath))) {
         throw "Missing runtime file: $relativePath"
