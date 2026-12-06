@@ -141,7 +141,7 @@ Window {
         var tint = isDark ? appTheme.workspace : appTheme.surface
         acrylic.setTint(tint.r, tint.g, tint.b, isDark ? 0.55 : 0.65)
     }
-    onIsDarkChanged: if (layoutReady) updateAcrylicTint()
+    onIsDarkChanged: if (layoutReady) Qt.callLater(updateAcrylicTint)
 
     AppTheme {
         id: appTheme
@@ -169,7 +169,8 @@ Window {
     }
     Connections {
         target: appTheme
-        function onSurfaceChanged() { if (layoutReady) updateAcrylicTint() }
+        function onSurfaceChanged() { if (layoutReady) Qt.callLater(updateAcrylicTint) }
+        function onWorkspaceChanged() { if (layoutReady) Qt.callLater(updateAcrylicTint) }
     }
     readonly property var themeNames: appTheme.names
     readonly property color clCard: appTheme.surface
@@ -504,7 +505,7 @@ Window {
         textColor: window.whiteText
         secondaryTextColor: window.clText
         inputColor: window.clInput
-        surfaceColor: window.clCard
+        surfaceColor: appTheme.raised
         outlineColor: window.clBorder
         accentColor: window.clHighlight
     }
@@ -666,84 +667,99 @@ Window {
                 width: parent.width
                 height: railButtons.implicitHeight
 
-                Column {
-                    id: railButtons
-                    z: 1
-                    width: parent.width
-                    spacing: 4
+                // 底层画布保持完全透明（避免与原生亚克力 shellBackdrop 二次叠加），仅承载静止底板与图标文字。
+                Item {
+                    id: railStage
+                    anchors.fill: parent
+                    z: 0
 
-                    Repeater {
-                        id: railRepeater
-                        model: [
-                            { panel: 0, symbol: "\uE839", label: "连接" },
-                            { panel: 1, symbol: "\uE8A5", label: "指令" },
-                            { panel: 4, symbol: "\uE8AB", label: "比对" },
-                            { panel: 2, symbol: "\uE9D9", label: "码表" },
-                            { panel: 3, symbol: "\uE713", label: "设置" }
-                        ]
-                        delegate: Item {
-                            id: railButton
-                            required property int index
-                            required property var modelData
-                            width: railButtons.width
-                            height: railGlass.itemHeight
-                            readonly property bool selected: railGlass.previewIndex === index
+                    Rectangle {
+                        id: railRestPlatter
+                        z: 1
+                        x: railGlass.centerX - railGlass.restWidth / 2
+                        y: railGlass.centerY - railGlass.restHeight / 2
+                        width: railGlass.restWidth
+                        height: railGlass.restHeight
+                        radius: 14
+                        color: isDark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.065)
+                        opacity: (railGlass.currentIndex >= 0 ? 1 : 0) * Math.max(0, 1 - railGlass.lift * 1.4)
+                        Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                    }
 
-                            Rectangle {
-                                anchors.fill: parent
-                                anchors.leftMargin: 4
-                                anchors.rightMargin: 4
-                                anchors.topMargin: 2
-                                anchors.bottomMargin: 2
-                                radius: 14
-                                color: isDark ? "#ffffff" : "#000000"
-                                opacity: railGlass.hoveredIndex === railButton.index && !railButton.selected ? 0.055 : 0
-                                Behavior on opacity { NumberAnimation { duration: 140 } }
-                            }
+                    Column {
+                        id: railButtons
+                        z: 2
+                        width: parent.width
+                        spacing: 4
 
-                            Item {
-                                anchors.centerIn: parent
-                                width: parent.width
-                                height: 23 + railLabel.height
-                                scale: railGlass.pressedIndex === railButton.index && !railGlass.dragging ? 0.94 : 1
-                                Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                                Text {
-                                    width: parent.width
-                                    height: 20
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                    text: railButton.modelData.symbol
-                                    font.family: "Segoe Fluent Icons"
-                                    font.pixelSize: 19
-                                    color: railButton.selected ? clHighlight : clText
-                                    Behavior on color { ColorAnimation { duration: 180 } }
+                        Repeater {
+                            id: railRepeater
+                            model: [
+                                { panel: 0, symbol: "\uE839", label: "连接" },
+                                { panel: 1, symbol: "\uE8A5", label: "指令" },
+                                { panel: 4, symbol: "\uE8AB", label: "比对" },
+                                { panel: 2, symbol: "\uE9D9", label: "码表" },
+                                { panel: 3, symbol: "\uE713", label: "设置" }
+                            ]
+                            delegate: Item {
+                                id: railButton
+                                required property int index
+                                required property var modelData
+                                width: railButtons.width
+                                height: railGlass.itemHeight
+                                readonly property bool selected: railGlass.previewIndex === index
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 4
+                                    anchors.rightMargin: 4
+                                    anchors.topMargin: 2
+                                    anchors.bottomMargin: 2
+                                    radius: 14
+                                    color: isDark ? "#ffffff" : "#000000"
+                                    opacity: railGlass.hoveredIndex === railButton.index && !railButton.selected && railGlass.lift < 0.05 ? 0.055 : 0
+                                    Behavior on opacity { NumberAnimation { duration: 140 } }
                                 }
-                                Text {
-                                    id: railLabel
-                                    y: 23
+
+                                Item {
+                                    anchors.centerIn: parent
                                     width: parent.width
-                                    height: Math.max(11, implicitHeight)
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                    text: railButton.modelData.label
-                                    font.pixelSize: appTheme.uiPixels(9)
-                                    color: railButton.selected ? clHighlight : clText
-                                    Behavior on color { ColorAnimation { duration: 180 } }
+                                    height: 23 + railLabel.height
+                                    Text {
+                                        width: parent.width
+                                        height: 20
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: railButton.modelData.symbol
+                                        font.family: "Segoe Fluent Icons"
+                                        font.pixelSize: 19
+                                        color: railButton.selected ? clHighlight : clText
+                                        Behavior on color { ColorAnimation { duration: 180 } }
+                                    }
+                                    Text {
+                                        id: railLabel
+                                        y: 23
+                                        width: parent.width
+                                        height: Math.max(11, implicitHeight)
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: railButton.modelData.label
+                                        font.pixelSize: appTheme.uiPixels(9)
+                                        color: railButton.selected ? clHighlight : clText
+                                        Behavior on color { ColorAnimation { duration: 180 } }
+                                    }
                                 }
                             }
-
                         }
                     }
                 }
 
                 LiquidGlassToolbar {
                     id: railGlass
+                    z: 2
                     anchors.fill: parent
-                    sourceItem: shellBackdrop
-                    sourceRect: {
-                        var origin = railNavigation.mapToItem(shellBackdrop, 0, 0)
-                        return Qt.rect(origin.x, origin.y, width, height)
-                    }
+                    sourceItem: railStage
+                    sourceRect: Qt.rect(0, 0, width, height)
                     baseColor: window.clToolSurface
                     currentIndex: railRepeater.model.findIndex(entry => entry.panel === sidePanel)
                     count: railRepeater.count
@@ -2542,72 +2558,130 @@ Window {
 
             }
 
-            Rectangle {
+            Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                color: "transparent"
 
                 Flickable {
+                    id: sysInfoFlick
                     anchors.fill: parent
-                    contentHeight: sysInfoColumn.implicitHeight + 40
+                    contentWidth: width
+                    contentHeight: sysInfoColumn.implicitHeight + 48
+                    boundsBehavior: Flickable.StopAtBounds
                     clip: true
+                    ScrollBar.vertical: SlimScrollBar { theme: appTheme }
 
                     ColumnLayout {
                         id: sysInfoColumn
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.margins: 20
-                        spacing: 25
+                        y: 24
+                        width: Math.min(parent.width - 48, 860)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 16
 
                         // 应用信息卡片
                         Rectangle {
                             Layout.fillWidth: true
-                            implicitHeight: 180
+                            implicitHeight: appInfoContent.implicitHeight + 44
                             color: clCard
-                            radius: 12
-                            border.color: clBorder
+                            radius: 16
                             ColumnLayout {
-                                anchors.fill: parent
-                                anchors.margins: 25
-                                spacing: 15
+                                id: appInfoContent
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.leftMargin: 24
+                                anchors.rightMargin: 24
+                                spacing: 16
+
                                 RowLayout {
-                                    spacing: 20
+                                    Layout.fillWidth: true
+                                    spacing: 18
+
                                     Rectangle {
-                                        width: 60; height: 60; radius: 12
+                                        Layout.preferredWidth: 58
+                                        Layout.preferredHeight: 58
+                                        radius: 15
                                         color: appTheme.block
                                         SerialLogo {
                                             anchors.centerIn: parent
-                                            scale: 1.25
+                                            scale: 1.2
                                             strokeColor: window.whiteText
                                         }
                                     }
+
                                     ColumnLayout {
-                                        Text { text: "MySerial Gemini"; color: whiteText; font.bold: true; font.pixelSize: appTheme.uiPixels(22) }
-                                        Text { text: "v" + Qt.application.version; color: clText; font.pixelSize: appTheme.uiPixels(13) }
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        RowLayout {
+                                            spacing: 10
+                                            Text {
+                                                text: "MySerial Gemini"
+                                                color: whiteText
+                                                font.weight: Font.DemiBold
+                                                font.pixelSize: appTheme.uiPixels(20)
+                                            }
+                                            Rectangle {
+                                                implicitWidth: versionLabel.implicitWidth + 16
+                                                implicitHeight: versionLabel.implicitHeight + 6
+                                                radius: height / 2
+                                                color: appTheme.selection
+                                                Text {
+                                                    id: versionLabel
+                                                    anchors.centerIn: parent
+                                                    text: "v" + Qt.application.version
+                                                    color: clHighlight
+                                                    font.family: "Consolas"
+                                                    font.weight: Font.DemiBold
+                                                    font.pixelSize: appTheme.uiPixels(11)
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "一款基于 Qt 6 开发的现代化串口调试助手，支持双模式显示、分组指令与智能校验。"
+                                            color: clText
+                                            font.pixelSize: appTheme.uiPixels(12.5)
+                                            wrapMode: Text.Wrap
+                                            lineHeight: 1.35
+                                        }
                                     }
-                                }
-                                Rectangle { Layout.fillWidth: true; height: 1; color: clBorder; opacity: 0.5 }
-                                Text { 
-                                    text: "一款基于 Qt 6 开发的现代化串口调试助手，支持双模式显示及智能校验。"
-                                    color: clText; font.pixelSize: appTheme.uiPixels(13); Layout.fillWidth: true; wrapMode: Text.Wrap
                                 }
                             }
                         }
 
-                        // 环境与支持
-                        RowLayout {
-                            spacing: 20
+                        // 运行环境与技术支持（宽屏双栏等宽等高，窄屏自动单列堆叠）
+                        GridLayout {
                             Layout.fillWidth: true
+                            columns: sysInfoColumn.width < 640 ? 1 : 2
+                            columnSpacing: 16
+                            rowSpacing: 16
 
+                            // 运行环境卡片
                             Rectangle {
                                 Layout.fillWidth: true
-                                implicitHeight: 220
+                                Layout.fillHeight: true
+                                Layout.preferredWidth: 1
+                                implicitHeight: envCardContent.implicitHeight + 40
                                 color: clCard
-                                radius: 12
-                                border.color: clBorder
+                                radius: 16
+
                                 ColumnLayout {
-                                    anchors.fill: parent; anchors.margins: 20; spacing: 12
-                                    Text { text: "运行环境"; color: whiteText; font.bold: true; font.pixelSize: appTheme.uiPixels(14) }
+                                    id: envCardContent
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.margins: 20
+                                    spacing: 12
+
+                                    Text {
+                                        text: "运行环境"
+                                        color: whiteText
+                                        font.weight: Font.DemiBold
+                                        font.pixelSize: appTheme.uiPixels(14)
+                                    }
+
                                     ListModel {
                                         id: envModel
                                         ListElement { k: "Qt Framework"; v: "6.11.0" }
@@ -2615,57 +2689,125 @@ Window {
                                         ListElement { k: "Platform"; v: "Windows 10/11" }
                                         ListElement { k: "Build Date"; v: "2026-04-21" }
                                     }
-                                    Repeater {
-                                        model: envModel
-                                        RowLayout {
-                                            Text { text: model.k; color: appTheme.muted; font.pixelSize: appTheme.uiPixels(12); Layout.preferredWidth: 100 }
-                                            Text { text: model.v; color: whiteText; font.pixelSize: appTheme.uiPixels(12); font.family: "Consolas" }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+
+                                        Repeater {
+                                            model: envModel
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 0
+
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    Layout.topMargin: 9
+                                                    Layout.bottomMargin: 9
+                                                    spacing: 12
+
+                                                    Text {
+                                                        text: model.k
+                                                        color: appTheme.muted
+                                                        font.pixelSize: appTheme.uiPixels(12)
+                                                    }
+                                                    Item { Layout.fillWidth: true }
+                                                    Text {
+                                                        text: model.v
+                                                        color: whiteText
+                                                        font.pixelSize: appTheme.uiPixels(12)
+                                                        font.family: "Consolas"
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    Layout.fillWidth: true
+                                                    height: 1
+                                                    color: clBorder
+                                                    visible: index < envModel.count - 1
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
 
+                            // 技术支持卡片
                             Rectangle {
                                 Layout.fillWidth: true
-                                implicitHeight: 220
+                                Layout.fillHeight: true
+                                Layout.preferredWidth: 1
+                                implicitHeight: supportCardContent.implicitHeight + 40
                                 color: clCard
-                                radius: 12
-                                border.color: clBorder
+                                radius: 16
+
                                 ColumnLayout {
-                                    anchors.fill: parent; anchors.margins: 20; spacing: 12
-                                    Text { text: "技术支持"; color: whiteText; font.bold: true; font.pixelSize: appTheme.uiPixels(14) }
-                                    Text { 
-                                        text: "如果您在使用过程中遇到任何问题或有改进建议，请通过邮件联系开发者。"
-                                        color: clText; font.pixelSize: appTheme.uiPixels(12); Layout.fillWidth: true; wrapMode: Text.Wrap
+                                    id: supportCardContent
+                                    anchors.fill: parent
+                                    anchors.margins: 20
+                                    spacing: 12
+
+                                    Text {
+                                        text: "技术支持"
+                                        color: whiteText
+                                        font.weight: Font.DemiBold
+                                        font.pixelSize: appTheme.uiPixels(14)
                                     }
-                                    Item { Layout.fillHeight: true }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "如果您在使用过程中遇到任何问题或有改进建议，欢迎通过邮件联系开发者。"
+                                        color: clText
+                                        font.pixelSize: appTheme.uiPixels(12)
+                                        wrapMode: Text.Wrap
+                                        lineHeight: 1.45
+                                    }
+
+                                    Item { Layout.fillHeight: true; Layout.minimumHeight: 8 }
+
                                     Rectangle {
-                                        Layout.fillWidth: true; height: 45; radius: 10; color: clInput
+                                        id: emailBox
+                                        property bool copied: false
+                                        Layout.fillWidth: true
+                                        implicitHeight: Math.max(44, emailRow.implicitHeight + 16)
+                                        radius: 12
+                                        color: clInput
+
+                                        Timer {
+                                            id: emailCopiedTimer
+                                            interval: 1600
+                                            onTriggered: emailBox.copied = false
+                                        }
+
                                         RowLayout {
-                                            anchors.fill: parent; anchors.leftMargin: 15; anchors.rightMargin: 15
-                                            Text { text: "\uE715"; font.family: "Segoe Fluent Icons"; font.pixelSize: 16; color: clText }
-                                            Text { text: "mmooka001@gmail.com"; color: whiteText; font.pixelSize: appTheme.uiPixels(13); font.bold: true }
-                                            Item { Layout.fillWidth: true }
-                                            Rectangle {
-                                                Layout.preferredWidth: 44
-                                                Layout.preferredHeight: 24
-                                                radius: 6
-                                                color: emailCopyMouse.containsMouse ? appTheme.hover : "transparent"
-                                                border.color: emailCopyMouse.containsMouse ? clHighlight : "transparent"
-                                                border.width: 1
-                                                Text {
-                                                    anchors.centerIn: parent
-                                                    text: "复制"
-                                                    color: clHighlight
-                                                    font.pixelSize: appTheme.uiPixels(11)
-                                                    font.bold: true
-                                                }
-                                                MouseArea {
-                                                    id: emailCopyMouse
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: serialManager.copyToClipboard("mmooka001@gmail.com")
+                                            id: emailRow
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 14
+                                            anchors.rightMargin: 10
+                                            spacing: 10
+
+                                            Text {
+                                                text: "\uE715"
+                                                font.family: "Segoe Fluent Icons"
+                                                font.pixelSize: 15
+                                                color: appTheme.muted
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: "mmooka001@gmail.com"
+                                                color: whiteText
+                                                font.family: "Consolas"
+                                                font.pixelSize: appTheme.uiPixels(12.5)
+                                                elide: Text.ElideRight
+                                            }
+                                            UiButton {
+                                                text: emailBox.copied ? "已复制" : "复制"
+                                                kind: emailBox.copied ? "accent" : "tonal"
+                                                Layout.preferredHeight: 28
+                                                onClicked: {
+                                                    serialManager.copyToClipboard("mmooka001@gmail.com")
+                                                    emailBox.copied = true
+                                                    emailCopiedTimer.restart()
                                                 }
                                             }
                                         }
@@ -2774,6 +2916,7 @@ Window {
                 backdrop: rootRect
                 tint: appTheme.raised
                 dark: appTheme.dark
+                alert: true
                 dragHeight: commandDiscardDialog.topPadding + appTheme.uiPixels(18)
                 slideDistance: 14
             }

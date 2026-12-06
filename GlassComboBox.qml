@@ -130,6 +130,7 @@ ComboBox {
             backdrop: control.backdropItem
             tint: control.surfaceColor
             dark: control.dark
+            radius: 20
             dragHeight: height
         }
         contentItem: ListView {

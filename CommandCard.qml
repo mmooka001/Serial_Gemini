@@ -390,6 +390,7 @@ Rectangle {
             backdrop: card.backdropItem
             tint: card.theme.raised
             dark: card.theme.dark
+            radius: 22
             dragHeight: height
         }
         contentItem: Column {

@@ -188,10 +188,16 @@ private:
         data.Data        = &policy;
         data.SizeOfData  = sizeof(policy);
         const bool enabled = fn(m_hwnd, &data);
+        const UINT rr = m_gradient & 0xFF;
+        const UINT gg = (m_gradient >> 8) & 0xFF;
+        const UINT bb = (m_gradient >> 16) & 0xFF;
+        BOOL darkMode = (rr + gg + bb) < 384 ? TRUE : FALSE;
+        DwmSetWindowAttribute(m_hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &darkMode, sizeof(darkMode));
         if (m_available != enabled) {
             m_available = enabled;
             emit availableChanged();
         }
+        if (m_window) m_window->requestUpdate();
     }
     bool m_available = false;
     bool m_refreshPending = false;
