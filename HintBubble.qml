@@ -26,6 +26,7 @@ ToolTip {
         tint: bubble.theme.raised
         dark: bubble.theme.dark
         radius: 14
+        blurSigma: 11
         slideDistance: 8
     }
     enter: bubble.theme.popupMotion ? bubbleGlass.enterMotion : null

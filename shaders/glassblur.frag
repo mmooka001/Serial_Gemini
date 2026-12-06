@@ -9,15 +9,21 @@ layout(std140, binding = 0) uniform buf {
 } ubuf;
 layout(binding = 1) uniform sampler2D source;
 
+vec4 sampleClamped(vec2 uv)
+{
+    return texture(source, clamp(uv, vec2(0.0), vec2(1.0)));
+}
+
 vec4 blurPair(float distance)
 {
     vec2 offset = distance * ubuf.sampleStep;
-    return texture(source, qt_TexCoord0 + offset) + texture(source, qt_TexCoord0 - offset);
+    return sampleClamped(qt_TexCoord0 + offset) + sampleClamped(qt_TexCoord0 - offset);
 }
 
 void main()
 {
-    vec4 blurred = texture(source, qt_TexCoord0) * 0.11283;
+    // 17-tap Gaussian kernel (sigma ~= 3.6 taps, weights sum to 1.0).
+    vec4 blurred = sampleClamped(qt_TexCoord0) * 0.11283;
     blurred += blurPair(1.0) * 0.10856;
     blurred += blurPair(2.0) * 0.09670;
     blurred += blurPair(3.0) * 0.07973;
